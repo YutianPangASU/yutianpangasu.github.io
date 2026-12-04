@@ -5,7 +5,9 @@ import { createAircraftObject, airlineOf } from './aircraft.js';
 import { glow } from './airport.js';
 import { DEG, FT, KT, NM, clamp, lerp, angleDiff, lerpAngle } from './geo.js';
 
-const DELAY_MS = 3500;        // render this far behind real time so we interpolate, not guess
+// The view runs a few seconds behind real time so aircraft move between two known positions instead
+// of guessing ahead. How far behind is measured from the feed itself (see Traffic.tuneDelay).
+const DELAY_MIN_MS = 3000, DELAY_MAX_MS = 16000;
 const DROP_AFTER_MS = 50000;
 const TRAIL_POINTS = 420;
 const TRAIL_STEP_S = 0.8;
@@ -40,6 +42,9 @@ export class Traffic {
     scene.add(this.group);
     this.offsets = [];
     this.clockOffset = 0;
+    this.delay = (backend.pollMs || 2000) + 2500;   // ms behind real time; adapts to the feed
+    this.delayTarget = this.delay;
+    this.needs = [];                                // recent gaps between a position and the next one arriving
     this.qnh = 1013.25;
     this.altBias = 0;
     this.biasSamples = [];
@@ -77,21 +82,35 @@ export class Traffic {
     this.ingest(await this.backend.aircraft(this.icao));
   }
 
-  renderTime() { return Date.now() + this.clockOffset - DELAY_MS; }
+  renderTime() { return Date.now() + this.clockOffset - this.delay; }
+
+  // Choose the delay that keeps nine aircraft in ten between two known positions: for each new
+  // report, how old the previous one had become by the time this one arrived.
+  tuneDelay() {
+    if (this.needs.length < 30) return;
+    const sorted = this.needs.slice().sort((a, b) => a - b);
+    this.delayTarget = clamp(sorted[Math.floor(sorted.length * 0.9)] + 400, DELAY_MIN_MS, DELAY_MAX_MS);
+  }
 
   ingest(p) {
     const now = Date.now();
     if (p.reset) {                      // the source changed (live feed <-> recording): start clean
       for (const hex of [...this.map.keys()]) this.remove(hex);
       this.offsets.length = 0;
+      this.needs.length = 0;
     }
+    // Difference between the feed's clock and this computer's. The estimate shifts a little with
+    // every poll, so the clock actually used for drawing follows it gradually (see update()).
     this.offsets.push(p.now - now);
-    if (this.offsets.length > 20) this.offsets.shift();
-    this.clockOffset = Math.max(...this.offsets);
+    if (this.offsets.length > 40) this.offsets.shift();
+    const first = this.clockTarget == null || this.offsets.length === 1;
+    this.clockTarget = Math.max(...this.offsets);
+    if (first || Math.abs(this.clockTarget - this.clockOffset) > 20000) this.clockOffset = this.clockTarget;
     for (const a of p.ac) this.upsert(a, now);
     for (const [hex, ac] of this.map) if (now - ac.heard > DROP_AFTER_MS) this.remove(hex);
     this.status = { sources: p.sources || [], count: this.map.size, ok: (p.sources || []).length > 0, detail: p.status, recorded: p.recorded || null };
     if (this.status.ok) this.lastOk = now;
+    this.tuneDelay();
     this.classifyAll();
     this.onChange();
   }
@@ -136,6 +155,10 @@ export class Traffic {
       const dt = (s.t - prev.t) / 1000;
       const jump = Math.hypot(s.x - prev.x, s.z - prev.z);
       if (dt < 30 && jump / Math.max(dt, 0.2) > 700) return;       // position glitch
+      if (s.gs > 3) {
+        const need = now + this.clockTarget - prev.t;
+        if (need > 0 && need < 40000) { this.needs.push(need); if (this.needs.length > 600) this.needs.splice(0, 200); }
+      }
       if (prev.gnd !== s.gnd && dt < 8) {
         // Wheels leave or meet the runway here, so the airborne report should read about ground level.
         const air = s.gnd ? prev : s;
@@ -158,7 +181,8 @@ export class Traffic {
       const bx = before.x, bz = before.z, ba = before.alt;
       const after = this.evaluate(ac, T, this.tmpA);
       ac.ox += bx - after.x; ac.oz += bz - after.z; ac.oa += ba - after.alt;
-      if (Math.hypot(ac.ox, ac.oz) > 400) { ac.ox = ac.oz = ac.oa = 0; }
+      // The difference is worked off gently in update(); only one too large to catch up with is dropped.
+      if (Math.hypot(ac.ox, ac.oz) > Math.max(60, s.gs * 9)) { ac.ox = ac.oz = ac.oa = 0; }
     }
   }
 
@@ -196,10 +220,10 @@ export class Traffic {
       out.gnd = lerp(a.gnd ? 1 : 0, b.gnd ? 1 : 0, u);
     } else {
       // Past the newest report: coast along the last known velocity for a few seconds.
-      let te = clamp((T - a.t) / 1000, 0, a.gnd ? 3 : 9);
+      let te = clamp((T - a.t) / 1000, 0, a.gnd ? 5 : 20);
       if (a.gs < 1) te = 0;
       out.x = a.x + a.vx * te; out.z = a.z + a.vz * te;
-      out.alt = this.effAlt(a) + (a.gnd ? 0 : a.vs * Math.min(te, 5));
+      out.alt = this.effAlt(a) + (a.gnd ? 0 : a.vs * Math.min(te, 8));
       out.hdg = a.hdg; out.gs = a.gs; out.vs = a.vs; out.turn = 0; out.gnd = a.gnd ? 1 : 0;
     }
     return out;
@@ -295,7 +319,12 @@ export class Traffic {
     const nowS = performance.now() / 1000;
     const camPos = camera.position;
     const o = this.opts;
-    const decay = Math.exp(-dt / 0.9);
+    // Ease the delay toward its target slowly enough that the change in apparent speed is not noticed.
+    const wall = performance.now();
+    const real = clamp((wall - (this.lastWall || wall)) / 1000, 0, 1);    // true elapsed time, even at a low frame rate
+    this.lastWall = wall;
+    this.delay += clamp(this.delayTarget - this.delay, -80 * real, 120 * real);
+    if (this.clockTarget != null) this.clockOffset += clamp(this.clockTarget - this.clockOffset, -60 * real, 60 * real);
     // Anti-collision strobes: a double flash once a second, beacon in between.
     const ph = nowS % 1.1;
     this.strobeMat.opacity = (ph < 0.05 || (ph > 0.14 && ph < 0.19)) ? 1 : 0;
@@ -304,9 +333,24 @@ export class Traffic {
 
     for (const ac of this.map.values()) {
       const s = ac.samples;
-      if (!s.length || T < s[0].t) { ac.obj.visible = false; ac.label.visible = false; ac.shadow.visible = false; continue; }
+      const newest = s.length ? s[s.length - 1] : null;
+      // Nothing yet, or a moving aircraft whose last position is too old to extrapolate (out of
+      // receiver range): better not drawn than frozen in mid-air.
+      const lost = newest && newest.gs > 3 && T - newest.t > (newest.gnd ? 12000 : 24000);
+      if (!s.length || T < s[0].t || lost) {
+        ac.obj.visible = false; ac.label.visible = false; ac.shadow.visible = false; ac.trail.visible = false;
+        if (lost) { ac.shown = false; ac.ox = ac.oz = ac.oa = 0; ac.trailN = 0; }
+        continue;
+      }
       const e = this.evaluate(ac, T, this.tmpA);
-      ac.ox *= decay; ac.oz *= decay; ac.oa *= decay;
+      // Work off any correction as a modest change of speed, never as a jump.
+      const off = Math.hypot(ac.ox, ac.oz);
+      if (off > 0.01) {
+        const step = Math.min(off * (1 - Math.exp(-dt / 1.5)), Math.max(1.5, e.gs * 0.3) * dt);
+        const f = (off - step) / off;
+        ac.ox *= f; ac.oz *= f;
+      }
+      ac.oa *= Math.exp(-dt / 2);
       const x = e.x + ac.ox, z = e.z + ac.oz;
       const terr = this.terrain.heightAt(x, z);
       const wheels = Math.max(e.alt + ac.oa, terr);
