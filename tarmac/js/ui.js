@@ -82,7 +82,7 @@ export function renderList(traffic) {
 
   const html = rows.map(a => {
     const i = a.info;
-    const name = i.flight || i.r || a.hex.toUpperCase();
+    const name = i.flight || i.r || (a.hex[0] === '~' ? 'No ID' : a.hex.toUpperCase());
     const rt = traffic.routeText(a);
     let where = '';
     if (rt && rt.other && tab !== 'all') where = esc(rt.other.iata || rt.other.icao);
@@ -108,7 +108,7 @@ export function renderDetail(traffic, rig) {
   const ac = traffic.selectedAc;
   if (!ac) { el.hidden = true; el.dataset.hex = ''; el.dataset.sig = ''; return; }
   const i = ac.info;
-  const name = i.flight || i.r || ac.hex.toUpperCase();
+  const name = i.flight || i.r || (ac.hex[0] === '~' ? 'No ID' : ac.hex.toUpperCase());
   const rt = traffic.routeText(ac);
   const type = i.desc ? titleCase(i.desc) : (i.t || 'Unknown type');
   const op = ac.livery.name || (i.ownOp ? titleCase(i.ownOp) : '');

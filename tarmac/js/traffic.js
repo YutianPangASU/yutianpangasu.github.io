@@ -13,7 +13,7 @@ const DROP_AFTER_MS = 50000;
 const TRAIL_POINTS = 420;
 const TRAIL_STEP_S = 0.8;
 // [hifi] Detailed models go to the selected aircraft and the few nearest the camera; the rest stay code-drawn.
-const HIFI_MAX = 16, HIFI_RANGE_M = 2500;
+const HIFI_MAX = 32, HIFI_RANGE_M = 3500;   // upper limits; the count in use follows the frame rate
 
 const trailMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
 const trailSelMat = new THREE.LineBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.95, depthWrite: false });
@@ -357,6 +357,7 @@ export class Traffic {
     const wall = performance.now();
     const real = clamp((wall - (this.lastWall || wall)) / 1000, 0, 1);    // true elapsed time, even at a low frame rate
     this.lastWall = wall;
+    this.frameMs = this.frameMs ? this.frameMs * 0.9 + real * 100 : real * 1000;   // smoothed time per frame
     this.delay += clamp(this.delayTarget - this.delay, -80 * real, 120 * real);
     if (this.clockTarget != null) this.clockOffset += clamp(this.clockTarget - this.clockOffset, -60 * real, 60 * real);
     // Anti-collision strobes: a double flash once a second, beacon in between.
@@ -482,7 +483,12 @@ export class Traffic {
       if (d < HIFI_RANGE_M) near.push([d, ac, h]);
     }
     near.sort((a, b) => a[0] - b[0]);
-    for (const [, ac, h] of near) { if (want.size >= HIFI_MAX) break; want.set(ac, h); }
+    // Detailed models are costly to draw. Show as many as this machine keeps smooth: fewer when
+    // frames take long, more (up to the limit) when there is time to spare.
+    if (this.hifiCap == null) this.hifiCap = 10;
+    if (this.frameMs > 55) this.hifiCap = Math.max(3, this.hifiCap - 2);
+    else if (this.frameMs < 28) this.hifiCap = Math.min(HIFI_MAX, this.hifiCap + 1);
+    for (const [, ac, h] of near) { if (want.size >= this.hifiCap) break; want.set(ac, h); }
     for (const ac of this.map.values()) {
       const h = want.get(ac);
       if (ac.hifi && (!h || ac.hifi.userData.key !== h.key)) this.detachHifi(ac);
@@ -527,7 +533,7 @@ export class Traffic {
 
   paintLabel(ac) {
     const i = ac.info;
-    const name = i.flight || i.r || ac.hex.toUpperCase();
+    const name = i.flight || i.r || (ac.hex[0] === '~' ? 'No ID' : ac.hex.toUpperCase());
     let alt;
     if (ac.gnd) alt = 'GND';
     else {

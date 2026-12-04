@@ -3,7 +3,7 @@
   "b738": {
    "name": "Boeing 737-800",
    "file": "b738.bin",
-   "bytes": 1280876,
+   "bytes": 1281708,
    "types": [
     "B738",
     "B737",
@@ -71,12 +71,13 @@
     "SWA": "Southwest Airlines (2014)",
     "UAL": "United Airlines"
    },
-   "liveryBytes": 940231
+   "liveryRepos": {},
+   "liveryBytes": 937155
   },
   "a320": {
    "name": "Airbus A320-200",
    "file": "a320.bin",
-   "bytes": 814440,
+   "bytes": 815668,
    "types": [
     "A320"
    ],
@@ -122,7 +123,7 @@
      "texture": "a320/a320-NKS.jpg"
     },
     "UAL": {
-     "texture": "a320/a320-UAL3.jpg"
+     "texture": "a320/a320-UAL4.jpg"
     }
    },
    "liveryNames": {
@@ -136,14 +137,17 @@
     "FFT": "Frontier Airlines (Yukon the Caribou)",
     "JBU": "JetBlue Airways (tartan tail)",
     "NKS": "Spirit Airlines",
-    "UAL": "United Airlines (Post Continental merger livery)"
+    "UAL": "United Airlines (2019)"
    },
-   "liveryBytes": 1025490
+   "liveryRepos": {
+    "UAL": "nav"
+   },
+   "liveryBytes": 1041991
   },
   "a319": {
    "name": "Airbus A319-100",
    "file": "a319.bin",
-   "bytes": 707584,
+   "bytes": 708412,
    "types": [
     "A319"
    ],
@@ -181,6 +185,9 @@
     },
     "NKS": {
      "texture": "a320/a319-NKS2.jpg"
+    },
+    "UAL": {
+     "texture": "a320/a319-UAL2.jpg"
     }
    },
    "liveryNames": {
@@ -191,14 +198,18 @@
     "DAL": "Delta",
     "DLH": "Lufthansa (HD)",
     "FFT": "Frontier Airlines (Wally the Wolf)",
-    "NKS": "Spirit Airlines (N505NK)"
+    "NKS": "Spirit Airlines (N505NK)",
+    "UAL": "United Air Lines"
    },
-   "liveryBytes": 718489
+   "liveryRepos": {
+    "UAL": "nav"
+   },
+   "liveryBytes": 825204
   },
   "a321": {
    "name": "Airbus A321-200",
    "file": "a321.bin",
-   "bytes": 818176,
+   "bytes": 819016,
    "types": [
     "A321"
    ],
@@ -225,6 +236,9 @@
     "AFR": {
      "texture": "a320/a321-AFR.jpg"
     },
+    "DAL": {
+     "texture": "a320/a321-DAL.jpg"
+    },
     "DLH": {
      "texture": "a320/a321-DLH.jpg"
     },
@@ -237,15 +251,19 @@
     "AAL": "American Airlines",
     "ACA": "Air Canada (2017)",
     "AFR": "Air France",
+    "DAL": "Delta Air Lines",
     "DLH": "Lufthansa",
     "JBU": "JetBlue Airways"
    },
-   "liveryBytes": 532534
+   "liveryRepos": {
+    "DAL": "nav"
+   },
+   "liveryBytes": 620411
   },
   "a20n": {
    "name": "Airbus A320neo",
    "file": "a20n.bin",
-   "bytes": 801744,
+   "bytes": 802972,
    "types": [
     "A20N"
    ],
@@ -292,7 +310,7 @@
      "texture": "a320/a20n-NKS.jpg"
     },
     "UAL": {
-     "texture": "a320/a20n-UAL3.jpg"
+     "texture": "a320/a20n-UAL4.jpg"
     }
    },
    "liveryNames": {
@@ -306,14 +324,17 @@
     "FFT": "Frontier Airlines (Yukon the Caribou)",
     "JBU": "JetBlue Airways (tartan tail)",
     "NKS": "Spirit Airlines",
-    "UAL": "United Airlines (Post Continental merger livery)"
+    "UAL": "United Airlines (2019)"
    },
-   "liveryBytes": 1025389
+   "liveryRepos": {
+    "UAL": "nav"
+   },
+   "liveryBytes": 1041890
   },
   "a21n": {
    "name": "Airbus A321neo",
    "file": "a21n.bin",
-   "bytes": 808328,
+   "bytes": 809160,
    "types": [
     "A21N"
    ],
@@ -341,6 +362,9 @@
     "AFR": {
      "texture": "a320/a21n-AFR.jpg"
     },
+    "DAL": {
+     "texture": "a320/a21n-DAL.jpg"
+    },
     "DLH": {
      "texture": "a320/a21n-DLH.jpg"
     },
@@ -353,15 +377,20 @@
     "AAL": "American Airlines",
     "ACA": "Air Canada (2017)",
     "AFR": "Air France",
+    "DAL": "Delta Air Lines",
     "DLH": "Lufthansa D-AIOA",
     "JBU": "JetBlue Airways"
    },
-   "liveryBytes": 538067
+   "liveryRepos": {
+    "AAL": "nav",
+    "DAL": "nav"
+   },
+   "liveryBytes": 587388
   },
   "e170": {
    "name": "Embraer 170",
    "file": "e170.bin",
-   "bytes": 742192,
+   "bytes": 742812,
    "types": [
     "E170"
    ],
@@ -401,12 +430,13 @@
     "FFT": "FRONTIER Airlines",
     "UAL": "United Express"
    },
-   "liveryBytes": 298158
+   "liveryRepos": {},
+   "liveryBytes": 296674
   },
   "e175": {
    "name": "Embraer 175",
    "file": "e175.bin",
-   "bytes": 741304,
+   "bytes": 741716,
    "types": [
     "E75L",
     "E75S",
@@ -440,12 +470,13 @@
     "DAL": "Delta Connection",
     "UAL": "United Express"
    },
-   "liveryBytes": 192338
+   "liveryRepos": {},
+   "liveryBytes": 191770
   },
   "e190": {
    "name": "Embraer 190",
    "file": "e190.bin",
-   "bytes": 748048,
+   "bytes": 748260,
    "types": [
     "E190",
     "E195"
@@ -486,12 +517,13 @@
     "JBU": "JetBlue | \"Bluesmobile\" (N267JB)",
     "KLM": "KLM Cityhopper (2014-Redesign)"
    },
+   "liveryRepos": {},
    "liveryBytes": 291502
   },
   "crj7": {
    "name": "Bombardier CRJ700",
    "file": "crj7.bin",
-   "bytes": 606780,
+   "bytes": 607188,
    "types": [
     "CRJ7"
    ],
@@ -523,12 +555,13 @@
     "BAW": "British Airways Express/Maersk Air",
     "UAL": "United Express/Mesa Airlines"
    },
-   "liveryBytes": 279801
+   "liveryRepos": {},
+   "liveryBytes": 279331
   },
   "crj9": {
    "name": "Bombardier CRJ900",
    "file": "crj9.bin",
-   "bytes": 607344,
+   "bytes": 607972,
    "types": [
     "CRJ9"
    ],
@@ -561,12 +594,13 @@
     "DAL": "Delta Connection/SkyWest Airlines",
     "SKW": "Delta Connection/SkyWest Airlines"
    },
-   "liveryBytes": 189800
+   "liveryRepos": {},
+   "liveryBytes": 189214
   },
   "b77w": {
    "name": "Boeing 777-300ER",
    "file": "b77w.bin",
-   "bytes": 2073580,
+   "bytes": 2073548,
    "types": [
     "B77W"
    ],
@@ -676,12 +710,13 @@
     "QTR": "32 QUATAR",
     "UAE": "06 EMIRATES"
    },
+   "liveryRepos": {},
    "liveryBytes": 1796049
   },
   "b772": {
    "name": "Boeing 777-200ER",
    "file": "b772.bin",
-   "bytes": 1959384,
+   "bytes": 1959356,
    "types": [
     "B772",
     "B77L"
@@ -762,12 +797,652 @@
     "KLM": "04 KLM",
     "UAE": "15 EMIRATES"
    },
+   "liveryRepos": {},
    "liveryBytes": 1321004
+  },
+  "b752": {
+   "name": "Boeing 757-200",
+   "file": "b752.bin",
+   "bytes": 1313452,
+   "types": [
+    "B752",
+    "B753"
+   ],
+   "span": 38.36,
+   "len": 46.24,
+   "repo": "b757",
+   "family": "b757",
+   "textures": [],
+   "textureBytes": 0,
+   "liveries": {
+    "default": {
+     "texture": "b757/b752-BLN.jpg"
+    },
+    "AAL": {
+     "texture": "b757/b752-AAL3.jpg"
+    },
+    "BAW": {
+     "texture": "b757/b752-BAW.jpg"
+    },
+    "DAL": {
+     "texture": "b757/b752-DAL3.jpg"
+    },
+    "ICE": {
+     "texture": "b757/b752-ICE.jpg"
+    },
+    "UAL": {
+     "texture": "b757/b752-UAL.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "White Tail",
+    "AAL": "American Airlines (N185AN)",
+    "BAW": "British Airways",
+    "DAL": "Delta (N660DL)",
+    "ICE": "Icelandair (TF-FIY)",
+    "UAL": "United (N549UA)"
+   },
+   "liveryRepos": {
+    "AAL": "p2938",
+    "DAL": "p2938",
+    "ICE": "p2938",
+    "UAL": "p2938"
+   },
+   "liveryBytes": 469428
+  },
+  "b712": {
+   "name": "Boeing 717-200",
+   "file": "b712.bin",
+   "bytes": 326626,
+   "types": [
+    "B712"
+   ],
+   "span": 28.41,
+   "len": 38.07,
+   "repo": "b717",
+   "family": "b717",
+   "textures": [
+    "b717/t-wheels.jpg"
+   ],
+   "textureBytes": 6382,
+   "liveries": {
+    "DAL": {
+     "texture": "b717/b712-DAL.jpg"
+    }
+   },
+   "liveryNames": {
+    "DAL": "Delta Air Lines"
+   },
+   "liveryRepos": {
+    "DAL": "nav"
+   },
+   "liveryBytes": 52008
+  },
+  "bcs1": {
+   "name": "Airbus A220-100",
+   "file": "bcs1.bin",
+   "bytes": 821012,
+   "types": [
+    "BCS1",
+    "BCS3"
+   ],
+   "span": 34.59,
+   "len": 35.01,
+   "repo": "cs",
+   "family": "cs",
+   "textures": [
+    "cs/t-interior.jpg"
+   ],
+   "textureBytes": 25291,
+   "liveries": {
+    "default": {
+     "texture": "cs/bcs1-cs100.jpg",
+     "texture-engine": "cs/bcs1-engines.jpg"
+    },
+    "DAL": {
+     "texture": "cs/bcs1-delta.jpg",
+     "texture-engine": "cs/bcs1-engines-delta.jpg"
+    },
+    "SWR": {
+     "texture": "cs/bcs1-swiss.jpg",
+     "texture-engine": "cs/bcs1-engines-swiss.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "Blank",
+    "DAL": "Delta Airlines",
+    "SWR": "Swiss International Airlines"
+   },
+   "liveryRepos": {},
+   "liveryBytes": 276373
+  },
+  "b763": {
+   "name": "Boeing 767-300",
+   "file": "b763.bin",
+   "bytes": 426330,
+   "types": [
+    "B763",
+    "B764"
+   ],
+   "span": 48.43,
+   "len": 54.76,
+   "repo": "b767",
+   "family": "b767",
+   "textures": [
+    "b767/t-Wings.jpg"
+   ],
+   "textureBytes": 36441,
+   "liveries": {
+    "ACA": {
+     "texture": "b767/b763-ACA.jpg"
+    },
+    "AFR": {
+     "texture": "b767/b763-AFR.jpg"
+    },
+    "ANZ": {
+     "texture": "b767/b763-ANZ.jpg"
+    },
+    "BAW": {
+     "texture": "b767/b763-BAW.jpg"
+    },
+    "DAL": {
+     "texture": "b767/b763-DAL.jpg"
+    },
+    "FDX": {
+     "texture": "b767/b763-FDX.jpg"
+    },
+    "ICE": {
+     "texture": "b767/b763-ICE.jpg"
+    },
+    "JAL": {
+     "texture": "b767/b763-JAL.jpg"
+    },
+    "KLM": {
+     "texture": "b767/b763-KLM.jpg"
+    },
+    "UAL": {
+     "texture": "b767/b763-UAL7.jpg"
+    },
+    "UPS": {
+     "texture": "b767/b763-UPS.jpg"
+    }
+   },
+   "liveryNames": {
+    "ACA": "Air Canada",
+    "AFR": "Air France",
+    "ANZ": "Air New Zealand",
+    "BAW": "British Airways",
+    "DAL": "Delta",
+    "FDX": "FedEx Express",
+    "ICE": "Icelandair",
+    "JAL": "Japan Airlines",
+    "KLM": "KLM",
+    "UAL": "United Airlines 2019",
+    "UPS": "United Parcel Service"
+   },
+   "liveryRepos": {
+    "FDX": "nav",
+    "ICE": "nav",
+    "UAL": "nav",
+    "UPS": "nav"
+   },
+   "liveryBytes": 907182
+  },
+  "a332pw": {
+   "name": "Airbus A330-200 (Pratt & Whitney)",
+   "file": "a332pw.bin",
+   "bytes": 636012,
+   "types": [
+    "A332",
+    "A338"
+   ],
+   "span": 59.91,
+   "len": 58.29,
+   "repo": "a330",
+   "family": "a330",
+   "textures": [
+    "a330/t-landing-gears.jpg",
+    "a330/t-pw_extra.jpg",
+    "a330/t-pw_fan.jpg",
+    "a330/t-pw_inside.jpg",
+    "a330/t-wings_main.jpg",
+    "a330/t-wings_tail.jpg"
+   ],
+   "textureBytes": 109874,
+   "liveries": {
+    "default": {
+     "texture": "a330/a332pw-White.jpg"
+    },
+    "AUA": {
+     "texture": "a330/a332pw-AUA.jpg"
+    },
+    "BEL": {
+     "texture": "a330/a332pw-BEL.jpg"
+    },
+    "DAL": {
+     "texture": "a330/a332pw-DAL.jpg"
+    },
+    "TAP": {
+     "texture": "a330/a332pw-TAP.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "White",
+    "AUA": "Austrian",
+    "BEL": "Brussels Airlines",
+    "DAL": "Delta Airlines",
+    "TAP": "TAP Portugal"
+   },
+   "liveryRepos": {},
+   "liveryBytes": 275299
+  },
+  "a332rr": {
+   "name": "Airbus A330-200 (Rolls-Royce)",
+   "file": "a332rr.bin",
+   "bytes": 649140,
+   "types": [
+    "A332",
+    "A338"
+   ],
+   "span": 59.91,
+   "len": 58.29,
+   "repo": "a330",
+   "family": "a330",
+   "textures": [
+    "a330/t-323_blank.jpg",
+    "a330/t-ge_extra.jpg",
+    "a330/t-landing-gears.jpg",
+    "a330/t-pw_extra.jpg",
+    "a330/t-pw_inside.jpg",
+    "a330/t-rr_fan.jpg",
+    "a330/t-wings_main.jpg",
+    "a330/t-wings_tail.jpg"
+   ],
+   "textureBytes": 140231,
+   "liveries": {
+    "default": {
+     "texture": "a330/a332rr-White.jpg"
+    },
+    "AAL": {
+     "texture": "a330/a332rr-AAL.jpg"
+    },
+    "AVA": {
+     "texture": "a330/a332rr-AVA.jpg"
+    },
+    "CCA": {
+     "texture": "a330/a332rr-CCA.jpg"
+    },
+    "CES": {
+     "texture": "a330/a332rr-CES.jpg"
+    },
+    "ETD": {
+     "texture": "a330/a332rr-ETD.jpg"
+    },
+    "FJI": {
+     "texture": "a330/a332rr-FJI.jpg"
+    },
+    "HAL": {
+     "texture": "a330/a332rr-HAL.jpg"
+    },
+    "TSC": {
+     "texture": "a330/a332rr-TSC.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "White",
+    "AAL": "American Airlines",
+    "AVA": "Avianca",
+    "CCA": "Air China",
+    "CES": "China Eastern Airlines",
+    "ETD": "Etihad Airways",
+    "FJI": "Fiji Airways",
+    "HAL": "Hawaiian Air",
+    "TSC": "Air Transat"
+   },
+   "liveryRepos": {},
+   "liveryBytes": 600175
+  },
+  "a332ge": {
+   "name": "Airbus A330-200 (General Electric)",
+   "file": "a332ge.bin",
+   "bytes": 647216,
+   "types": [
+    "A332",
+    "A338"
+   ],
+   "span": 59.91,
+   "len": 58.29,
+   "repo": "a330",
+   "family": "a330",
+   "textures": [
+    "a330/t-323_blank.jpg",
+    "a330/t-ge_extra.jpg",
+    "a330/t-ge_fan.jpg",
+    "a330/t-landing-gears.jpg",
+    "a330/t-pw_extra.jpg",
+    "a330/t-pw_inside.jpg",
+    "a330/t-wings_main.jpg",
+    "a330/t-wings_tail.jpg"
+   ],
+   "textureBytes": 130705,
+   "liveries": {
+    "default": {
+     "texture": "a330/a332ge-White.jpg"
+    },
+    "AFR": {
+     "texture": "a330/a332ge-AFR.jpg"
+    },
+    "EIN": {
+     "texture": "a330/a332ge-EIN.jpg"
+    },
+    "EVA": {
+     "texture": "a330/a332ge-EVA.jpg"
+    },
+    "IBE": {
+     "texture": "a330/a332ge-IBE.jpg"
+    },
+    "KLM": {
+     "texture": "a330/a332ge-KLM.jpg"
+    },
+    "QFA": {
+     "texture": "a330/a332ge-QFA.jpg"
+    },
+    "QTR": {
+     "texture": "a330/a332ge-QTR.jpg"
+    },
+    "THY": {
+     "texture": "a330/a332ge-THY.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "White",
+    "AFR": "Air France",
+    "EIN": "Aer Lingus",
+    "EVA": "EVA AIR",
+    "IBE": "Iberia",
+    "KLM": "KLM Airlines",
+    "QFA": "Qantas",
+    "QTR": "QATAR Airways",
+    "THY": "Turkish Airlines"
+   },
+   "liveryRepos": {},
+   "liveryBytes": 564354
+  },
+  "a333pw": {
+   "name": "Airbus A330-300 (Pratt & Whitney)",
+   "file": "a333pw.bin",
+   "bytes": 641176,
+   "types": [
+    "A333",
+    "A339"
+   ],
+   "span": 59.91,
+   "len": 62.99,
+   "repo": "a330",
+   "family": "a330",
+   "textures": [
+    "a330/t-landing-gears.jpg",
+    "a330/t-pw_extra.jpg",
+    "a330/t-pw_fan.jpg",
+    "a330/t-pw_inside.jpg",
+    "a330/t-wings_main.jpg",
+    "a330/t-wings_tail.jpg"
+   ],
+   "textureBytes": 109874,
+   "liveries": {
+    "default": {
+     "texture": "a330/a333pw-White.jpg"
+    },
+    "AAR": {
+     "texture": "a330/a333pw-AAR.jpg"
+    },
+    "DAL": {
+     "texture": "a330/a333pw-DAL.jpg"
+    },
+    "KAL": {
+     "texture": "a330/a333pw-KAL.jpg"
+    },
+    "THA": {
+     "texture": "a330/a333pw-THA.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "White",
+    "AAR": "Asiana Airlines",
+    "DAL": "Delta Airlines",
+    "KAL": "Korean Airlines",
+    "THA": "Thai Airways Intl"
+   },
+   "liveryRepos": {},
+   "liveryBytes": 274807
+  },
+  "a333rr": {
+   "name": "Airbus A330-300 (Rolls-Royce)",
+   "file": "a333rr.bin",
+   "bytes": 654120,
+   "types": [
+    "A333",
+    "A339"
+   ],
+   "span": 59.91,
+   "len": 62.99,
+   "repo": "a330",
+   "family": "a330",
+   "textures": [
+    "a330/t-ge_extra.jpg",
+    "a330/t-landing-gears.jpg",
+    "a330/t-pw_extra.jpg",
+    "a330/t-pw_inside.jpg",
+    "a330/t-rr_fan.jpg",
+    "a330/t-wings_main.jpg",
+    "a330/t-wings_tail.jpg"
+   ],
+   "textureBytes": 120709,
+   "liveries": {
+    "default": {
+     "texture": "a330/a333rr-White.jpg"
+    },
+    "ACA": {
+     "texture": "a330/a333rr-ACA2.jpg"
+    },
+    "CPA": {
+     "texture": "a330/a333rr-CPA.jpg"
+    },
+    "CSN": {
+     "texture": "a330/a333rr-CSN.jpg"
+    },
+    "DLH": {
+     "texture": "a330/a333rr-DLH.jpg"
+    },
+    "SAS": {
+     "texture": "a330/a333rr-SAS.jpg"
+    },
+    "SIA": {
+     "texture": "a330/a333rr-SIA.jpg"
+    },
+    "SWR": {
+     "texture": "a330/a333rr-SWR.jpg"
+    },
+    "VIR": {
+     "texture": "a330/a333rr-VIR.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "White",
+    "ACA": "Air Canada (new livery)",
+    "CPA": "Cathay Pacific",
+    "CSN": "China Southern",
+    "DLH": "Lufthansa",
+    "SAS": "Scandinavian",
+    "SIA": "Singapore Airlines",
+    "SWR": "SWISS",
+    "VIR": "Virgin Atlantic Airways"
+   },
+   "liveryRepos": {},
+   "liveryBytes": 534331
+  },
+  "a333ge": {
+   "name": "Airbus A330-300 (General Electric)",
+   "file": "a333ge.bin",
+   "bytes": 652368,
+   "types": [
+    "A333",
+    "A339"
+   ],
+   "span": 59.91,
+   "len": 62.99,
+   "repo": "a330",
+   "family": "a330",
+   "textures": [
+    "a330/t-ge_extra.jpg",
+    "a330/t-ge_fan.jpg",
+    "a330/t-landing-gears.jpg",
+    "a330/t-pw_extra.jpg",
+    "a330/t-pw_inside.jpg",
+    "a330/t-wings_main.jpg",
+    "a330/t-wings_tail.jpg"
+   ],
+   "textureBytes": 111183,
+   "liveries": {
+    "default": {
+     "texture": "a330/a333ge-White.jpg"
+    },
+    "CAL": {
+     "texture": "a330/a333ge-CAL.jpg"
+    },
+    "EIN": {
+     "texture": "a330/a333ge-EIN.jpg"
+    },
+    "FIN": {
+     "texture": "a330/a333ge-FIN.jpg"
+    },
+    "IBE": {
+     "texture": "a330/a333ge-IBE.jpg"
+    },
+    "KLM": {
+     "texture": "a330/a333ge-KLM.jpg"
+    },
+    "PAL": {
+     "texture": "a330/a333ge-PAL.jpg"
+    },
+    "QFA": {
+     "texture": "a330/a333ge-QFA2.jpg"
+    },
+    "QTR": {
+     "texture": "a330/a333ge-QTR.jpg"
+    },
+    "THY": {
+     "texture": "a330/a333ge-THY.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "White",
+    "CAL": "China Airlines",
+    "EIN": "Aer Lingus",
+    "FIN": "Finnair",
+    "IBE": "Iberia",
+    "KLM": "KLM",
+    "PAL": "Philippine Airlines",
+    "QFA": "Qantas Airways",
+    "QTR": "Qatar Airways",
+    "THY": "Turkish Airlines"
+   },
+   "liveryRepos": {},
+   "liveryBytes": 648000
+  },
+  "a359": {
+   "name": "Airbus A350-900",
+   "file": "a359.bin",
+   "bytes": 1395844,
+   "types": [
+    "A359",
+    "A35K"
+   ],
+   "span": 64.75,
+   "len": 66.96,
+   "repo": "a350",
+   "family": "a350",
+   "textures": [
+    "a350/t-landinggear.jpg",
+    "a350/t-wings.jpg"
+   ],
+   "textureBytes": 67011,
+   "liveries": {
+    "default": {
+     "bodyWork.texture": "a350/a359-a350xwb.jpg"
+    },
+    "AAR": {
+     "bodyWork.texture": "a350/a359-AAR.jpg"
+    },
+    "AFR": {
+     "bodyWork.texture": "a350/a359-AFR.jpg"
+    },
+    "CAL": {
+     "bodyWork.texture": "a350/a359-CAL.jpg"
+    },
+    "CPA": {
+     "bodyWork.texture": "a350/a359-CPA.jpg"
+    },
+    "DAL": {
+     "bodyWork.texture": "a350/a359-DAL.jpg"
+    },
+    "DLH": {
+     "bodyWork.texture": "a350/a359-DLH.jpg"
+    },
+    "ETH": {
+     "bodyWork.texture": "a350/a359-ETH.jpg"
+    },
+    "FIN": {
+     "bodyWork.texture": "a350/a359-FIN.jpg"
+    },
+    "JAL": {
+     "bodyWork.texture": "a350/a359-JAL.jpg"
+    },
+    "QTR": {
+     "bodyWork.texture": "a350/a359-QTR.jpg"
+    },
+    "SIA": {
+     "bodyWork.texture": "a350/a359-SIA.jpg"
+    },
+    "THY": {
+     "bodyWork.texture": "a350/a359-THY.jpg"
+    }
+   },
+   "liveryNames": {
+    "default": "Airbus House - Default",
+    "AAR": "AAR Asiana",
+    "AFR": "AFR - Air France",
+    "CAL": "CAL - China Airlines",
+    "CPA": "CPA - Cathay Pacific",
+    "DAL": "DAL - Delta Air Lines",
+    "DLH": "DLH Lufthansa (new)",
+    "ETH": "ETH - Ethiopian Airlines",
+    "FIN": "FIN - Finnair",
+    "JAL": "JAL - Japan Airlines",
+    "QTR": "QTR - Qatar Airways",
+    "SIA": "SIA - Singapore Airlines",
+    "THY": "THY - Turkish Airlines"
+   },
+   "liveryRepos": {
+    "AAR": "p2938",
+    "AFR": "nav",
+    "CAL": "nav",
+    "CPA": "nav",
+    "DAL": "nav",
+    "DLH": "p2938",
+    "ETH": "nav",
+    "FIN": "nav",
+    "JAL": "nav",
+    "QTR": "nav",
+    "SIA": "nav",
+    "THY": "nav"
+   },
+   "liveryBytes": 872638
   },
   "b789": {
    "name": "Boeing 787-9",
    "file": "b789.bin",
-   "bytes": 628040,
+   "bytes": 628460,
    "types": [
     "B789",
     "B788",
@@ -822,7 +1497,8 @@
     "QFA": "Qantas",
     "UAL": "United airlines"
    },
-   "liveryBytes": 653202
+   "liveryRepos": {},
+   "liveryBytes": 652642
   }
  },
  "types": {
@@ -847,9 +1523,44 @@
   "B77W": "b77w",
   "B772": "b772",
   "B77L": "b772",
+  "B752": "b752",
+  "B753": "b752",
+  "B712": "b712",
+  "BCS1": "bcs1",
+  "BCS3": "bcs1",
+  "B763": "b763",
+  "B764": "b763",
+  "A332": "a332pw",
+  "A338": "a332pw",
+  "A333": "a333pw",
+  "A339": "a333pw",
+  "A359": "a359",
+  "A35K": "a359",
   "B789": "b789",
   "B788": "b789",
   "B78X": "b789"
+ },
+ "typeOptions": {
+  "A332": [
+   "a332pw",
+   "a332rr",
+   "a332ge"
+  ],
+  "A338": [
+   "a332pw",
+   "a332rr",
+   "a332ge"
+  ],
+  "A333": [
+   "a333pw",
+   "a333rr",
+   "a333ge"
+  ],
+  "A339": [
+   "a333pw",
+   "a333rr",
+   "a333ge"
+  ]
  },
  "airlines": {
   "AAL": "American",
@@ -903,7 +1614,47 @@
    "url": "https://github.com/FGMEMBERS/787-9",
    "commit": "f58fce9fa08517f2fb1c19fc39bbb11773d4473c",
    "license": "GPL-2.0-or-later"
+  },
+  "b757": {
+   "url": "https://github.com/FGMEMBERS/757-200",
+   "commit": "873a9a12ec1a2451ece37dff3bc1fbc888615042",
+   "license": "GPL-2.0-or-later"
+  },
+  "b717": {
+   "url": "https://github.com/FGMEMBERS/717",
+   "commit": "5232761c52ca3673b055ecbdd0474c1bcb466e42",
+   "license": "GPL-2.0-or-later"
+  },
+  "cs": {
+   "url": "https://github.com/GodBoyBr/CSeries",
+   "commit": "867b3cc7bb062e1f2634aeb3abb3aea99374f641",
+   "license": "GPL-2.0-or-later"
+  },
+  "b767": {
+   "url": "https://github.com/dogsaysmoo/767-300",
+   "commit": "bc582834f42d8853e1dc1fc1ad12c147bf611e6f",
+   "license": "GPL-3.0"
+  },
+  "a330": {
+   "url": "https://github.com/FGDATA/IDG-A33X",
+   "commit": "1956d9b49272e510295949c8bf63b3f4bcd1c572",
+   "license": "GPL-2.0-or-later"
+  },
+  "a350": {
+   "url": "https://github.com/FGMEMBERS/A350XWB",
+   "commit": "04da937ab1ba0b07dabfd71d91aa33eb38316b90",
+   "license": "GPL-2.0-or-later"
+  },
+  "nav": {
+   "url": "https://github.com/naviat-dev/FG-Liveries",
+   "commit": "eae9eaf1d079afd4a558ad115209d25cf9346205",
+   "license": "GPL-2.0-or-later"
+  },
+  "p2938": {
+   "url": "https://github.com/Pilot2938/Pilot2938-FG-liveries",
+   "commit": "2edd25282b93a3a2d2d155864aecc2b781e75ad3",
+   "license": "GPL-2.0-or-later"
   }
  },
- "totalBytes": 23505107
+ "totalBytes": 37980291
 }

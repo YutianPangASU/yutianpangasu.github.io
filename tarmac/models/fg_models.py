@@ -30,7 +30,7 @@ import argparse, json, math, os, re, shutil, struct, subprocess
 import xml.etree.ElementTree as ET
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 Image.MAX_IMAGE_PIXELS = 300_000_000
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -80,6 +80,40 @@ REPOS = {
                  authors='Jonathan Redpath (787-9 conversion, 3D), "MSA-S23", "evaair", "gabrielyv"; original 787-8 by Omega95, '
                          'Redneck, Jentron, Joshua W (model) and the others listed in upstream Authors-of-the-787-8.txt',
                  licence='Upstream LICENSE and COPYING are the GNU GPL version 2.'),
+    'b757': dict(dir='757-200', url='https://github.com/FGMEMBERS/757-200', commit='873a9a12ec1a2451ece37dff3bc1fbc888615042',
+                 title='Boeing 757-200', files=['LICENSE', 'AUTHORS'],
+                 authors='Liam Gathercole, Skyop and Isaias Prestes (original 757-200); Juuso Tapaninen (exterior and cockpit rework); '
+                         'John Williams (variants, systems, additional models); winglets by evaair214; livery authors as listed in upstream AUTHORS',
+                 licence='Upstream LICENSE: "either version 2 of the License, or any later version".'),
+    'b717': dict(dir='717', url='https://github.com/FGMEMBERS/717', commit='5232761c52ca3673b055ecbdd0474c1bcb466e42',
+                 title='Boeing 717-200', files=['LICENSE.txt', 'README.txt'],
+                 authors='Skyop and Gary Neely (adapted from Gary Neely\'s MD-81 with his permission)',
+                 licence='Upstream README: "licensed under the GNU GPL2"; it also asks anyone adapting the model to ask Gary Neely for permission.'),
+    'cs': dict(dir='CSeries', url='https://github.com/GodBoyBr/CSeries', commit='867b3cc7bb062e1f2634aeb3abb3aea99374f641',
+               title='Bombardier CSeries (Airbus A220)', files=['COPYING', 'README.md'],
+               authors='ACJZA, Joshua Davidson (Octal450), Jonathan Redpath, D-ECHO, Pakistan-1, Gabriel Hernandez, Wesley Ou (C-FWES)',
+               licence='Upstream README: "License: GPL2+".'),
+    'b767': dict(dir='767-300', url='https://github.com/dogsaysmoo/767-300', commit='bc582834f42d8853e1dc1fc1ad12c147bf611e6f',
+                 title='Boeing 767-300', files=['LICENCE', 'README', 'Thanks.txt'], spdx='GPL-3.0',
+                 authors='Liam Gathercole and Isaias V. Prestes (model, animations), Juuso Tapaninen (cockpit), John Williams (FDM, systems); '
+                         'see upstream Thanks.txt for livery and other credits',
+                 licence='Upstream LICENCE is the GNU GPL version 3, so these files are under version 3.'),
+    'a330': dict(dir='IDG-A33X', url='https://github.com/FGDATA/IDG-A33X', commit='1956d9b49272e510295949c8bf63b3f4bcd1c572',
+                 title='IDG A33X (Airbus A330)', files=['LICENSE', 'THANKS.md'],
+                 authors='it0uchpods Design Group: Joshua Davidson (it0uchpods), Jonathan Redpath (legoboyvdlp), Thorsten Herrmann (TH-555), '
+                         'and the contributors to the repository',
+                 licence='Upstream LICENSE is the GNU GPL version 2.'),
+    'a350': dict(dir='A350XWB', url='https://github.com/FGMEMBERS/A350XWB', commit='04da937ab1ba0b07dabfd71d91aa33eb38316b90',
+                 title='Airbus A350 XWB', files=['COPYING', 'README.md'], authors='Sbyx, Jormappapa and others',
+                 licence='Upstream README: "Released under GPL2+".'),
+    # livery-only repositories: paint for the airframes above, by other authors
+    'nav': dict(dir='FG-Liveries', url='https://github.com/naviat-dev/FG-Liveries', commit='eae9eaf1d079afd4a558ad115209d25cf9346205',
+                title='FG-Liveries by naviat-dev (liveries only)', files=['LICENSE'],
+                authors='naviat-dev', licence='Upstream LICENSE is the GNU GPL version 2.'),
+    'p2938': dict(dir='Pilot2938-FG-liveries', url='https://github.com/Pilot2938/Pilot2938-FG-liveries',
+                  commit='2edd25282b93a3a2d2d155864aecc2b781e75ad3',
+                  title='FG-liveries by Pilot2938 (liveries only)', files=['LICENSE'],
+                  authors='Pilot2938', licence='Upstream LICENSE is the GNU GPL version 2.'),
 }
 # One recipe per airframe. Keys:
 #   repo, model      which repository, and the model XML inside it that FlightGear would load
@@ -88,6 +122,7 @@ REPOS = {
 #   family           folder for textures (default: the repo key)
 #   models           regexes on "<sub-model name>|<path>": which sub-models to descend into
 #   props            FlightGear properties to set before evaluating `select` conditions (default 0)
+#   show             regex: objects to keep although a `select` hides them by default
 #   drop, drop_if    regexes on the object path, or a function of the part: objects to leave out
 #   keep_tex         textured objects must use a file matching this (drops cabin fittings)
 #   gear             regex for landing-gear objects that have no gear animation to identify them
@@ -96,8 +131,45 @@ REPOS = {
 #   bake_parts       regex: objects painted by vertex colour instead of texture
 #   liner            dark tube inside the nose where the windscreen glass is not part of the exterior model
 #   inset            move glass behind the skin: dict(test=function, by=metres, zc=centreline height)
-#   liveries         dir with the livery XMLs, the neutral default, and {airline ICAO prefix: file stem}
+#   liveries         dir with the livery XMLs, the neutral default (None when upstream has no plain one:
+#                    the model is then only used for the airlines listed), and {airline ICAO prefix: file stem}
 #   slot_px          {livery slot: pixels} when a livery has several pictures
+# Registrations painted into the livery pictures, to blank: (x0, y0, x1, y1) as fractions, y down,
+# one rectangle per line of lettering. Found with a scratch script that proposes small runs of text.
+A320_REG = dict(AAL=[(0.6708, 0.1357, 0.7318, 0.1485), (0.2692, 0.3056, 0.3314, 0.3184)],
+                UAL=[(0.6719, 0.0996, 0.7071, 0.1084), (0.2920, 0.2685, 0.3272, 0.2774)],
+                JBU=[(0.6963, 0.1025, 0.7285, 0.1153), (0.2715, 0.2724, 0.3037, 0.2813)],
+                NKS=[(0.8154, 0.0830, 0.8633, 0.0928), (0.1426, 0.2568, 0.1905, 0.2666)],
+                FFT=[(0.7920, 0.1250, 0.8301, 0.1348), (0.1670, 0.2962, 0.2090, 0.3055)])
+A319_REG = dict(AAL=[(0.6299, 0.1347, 0.6739, 0.1465), (0.3242, 0.3027, 0.3682, 0.3145)],
+                UAL=[(0.6172, 0.0962, 0.6524, 0.1050), (0.3457, 0.2651, 0.3809, 0.2739)],
+                FFT=[(0.7461, 0.1308, 0.7910, 0.1416), (0.2051, 0.2988, 0.2500, 0.3096)])
+A321_REG = dict(AAL=[(0.7392, 0.0996, 0.7803, 0.1084), (0.2197, 0.2959, 0.2608, 0.3047)],
+                DAL=[(0.7402, 0.0761, 0.7783, 0.0860), (0.2197, 0.2715, 0.2578, 0.2813), (0.1592, 0.7641, 0.1758, 0.7710), (0.8252, 0.7641, 0.8418, 0.7710)],
+                JBU=[(0.7314, 0.0732, 0.7793, 0.0879), (0.2197, 0.2685, 0.2686, 0.2832)])
+A21N_REG = dict(AAL=[(0.7417, 0.1030, 0.7783, 0.1114), (0.2197, 0.2993, 0.2564, 0.3076)],
+                DAL=[(0.7412, 0.0791, 0.7783, 0.0889), (0.2197, 0.2734, 0.2569, 0.2832)],
+                JBU=A321_REG['JBU'])
+B738_REG = dict(AAL=[(0.2812, 0.0639, 0.3125, 0.0723), (0.7173, 0.1733, 0.7486, 0.1817)],
+                DAL=[(0.8901, 0.2119, 0.9258, 0.2246), (0.8901, 0.2954, 0.9258, 0.3081), (0.0478, 0.7925, 0.0669, 0.7998), (0.9370, 0.7925, 0.9561, 0.7998)],
+                UAL=[(0.2134, 0.0737, 0.2510, 0.0835), (0.7460, 0.1826, 0.7935, 0.1934)],
+                SWA=[(0.2441, 0.0273, 0.2803, 0.0366), (0.7295, 0.1367, 0.7656, 0.1460), (0.1987, 0.0180, 0.2134, 0.0235), (0.7925, 0.1264, 0.8072, 0.1319)])
+E170_REG = dict(DAL=[(0.2881, 0.3808, 0.3252, 0.4004), (0.6797, 0.7793, 0.7168, 0.7989)],
+                FFT=[(0.1836, 0.4609, 0.2344, 0.4805), (0.7656, 0.8476, 0.8164, 0.8672)])
+E175_REG = dict(DAL=[(0.2763, 0.3867, 0.3135, 0.4063), (0.6787, 0.7832, 0.7158, 0.8028)])
+CRJ7_REG = dict(UAL=[(0.6225, 0.1128, 0.6563, 0.1211), (0.3452, 0.2959, 0.3789, 0.3042)])
+CRJ9_REG = dict(DAL=[(0.6352, 0.1074, 0.6636, 0.1143), (0.3305, 0.2856, 0.3589, 0.2925), (0.0478, 0.1465, 0.0630, 0.1519), (0.9365, 0.3247, 0.9517, 0.3301)])
+CRJ9_REG['SKW'] = CRJ9_REG['DAL']
+B789_REG = dict(DAL=[(0.1142, 0.1733, 0.1524, 0.1826), (0.8398, 0.4326, 0.8780, 0.4419)])
+B752_REG = dict(DAL=[(0.7217, 0.1660, 0.7573, 0.1739), (0.2427, 0.8550, 0.2779, 0.8628)],
+    UAL=[(0.7417, 0.2036, 0.7774, 0.2114), (0.2221, 0.8926, 0.2573, 0.9004)],
+    AAL=[(0.7031, 0.2090, 0.7354, 0.2168), (0.2646, 0.8979, 0.2969, 0.9058)])
+B712_REG = dict(DAL=[(0.5859, 0.1357, 0.6309, 0.1475), (0.3696, 0.3574, 0.4146, 0.3692)])
+B763_REG = dict(UAL=[(0.6987, 0.0356, 0.7276, 0.0435), (0.2700, 0.1719, 0.2989, 0.1797)],
+    FDX=[(0.6650, 0.0405, 0.7022, 0.0479), (0.2959, 0.1767, 0.3330, 0.1841)],
+    UPS=[(0.7988, 0.0512, 0.8399, 0.0615), (0.1577, 0.1865, 0.1988, 0.1968)])
+A359_REG = dict(DAL=[(0.5908, 0.1992, 0.6343, 0.2105), (0.6352, 0.5224, 0.6787, 0.5332)])
+A330_REG = {'2PW': dict(DAL=[(0.2402, 0.3457, 0.2842, 0.3623), (0.7187, 0.8066, 0.7627, 0.8233)]), '3PW': dict(DAL=[(0.0302, 0.0605, 0.0449, 0.0694), (0.9541, 0.5351, 0.9688, 0.5440)]), '2RR': dict(HAL=[(0.3193, 0.3535, 0.3511, 0.3672), (0.6523, 0.8164, 0.6841, 0.8301)])}
 A32X_MODELS = [r'Fuselages/[\w-]+/(fuselage|hstab|vstab)\.xml', r'LandingGears/', r'Wings/', r'Engines/XMLs/', r'Engines/NEO/']
 A32X_DROP = [r'int$', r'CargoHold', r'nav-glass', r'staticDisch', r'\.axis$']
 EJET_MODELS = [r'^Aircraft\|']
@@ -117,66 +189,106 @@ EJET = dict(models=EJET_MODELS, drop=EJET_DROP, gear=EJET_GEAR, compress=False,
             inset=dict(test=ejet_cabin_glass, by=0.01, zc=0.7))
 CRJ = dict(models=[r'^(Nose gear|Main gears|Engine \d)\|'], gear=r'^(Nose gear|Main gears)/', compress=False,
            drop=[r'^(Left|Right)DoorInt$', r'^Stair', r'^RAT', r'Wires?$'])
-B777 = dict(models=[], keep_tex=r'^AFR\d', compress=False,
+B777 = dict(models=[], keep_tex=r'^AFR\d', compress=False, reg_slot='fuselage.texture',
             drop=[r'LHEngChrome1', r'Cube', r'wiper', r'/cage\d', r'redlight', r'-on$'],
             coarsen={r'wheel|axle|gear': 0.07, r'entry\d': 0.05},
             crease={r'wheel|axle|gear': 80, r'entry\d': 50}, bake_parts=r'wheel|axle|gear',
             liner=dict(skin=r'/Fuselage$', start=0.6, end=4.0, shrink=0.88),
             gear=r'(FrtGear|FrtWheel|[LR]axle|[LR]Hwheel)',
             slot_px={'fuselage.texture': 1024, 'fuselage8.texture': 512, '*': 512})
+# The A330 comes with three engine makes; each airline's livery is painted for the one it flies.
+A330_LIVERIES = {
+    '2PW': dict(DAL='DAL', TAP='TAP', AUA='AUA', BEL='BEL'),
+    '2RR': dict(HAL='HAL', AAL='AAL', ETD='ETD', FJI='FJI', AVA='AVA', CCA='CCA', CES='CES', TSC='TSC'),
+    '2GE': dict(AFR='AFR', KLM='KLM', QFA='QFA', QTR='QTR', IBE='IBE', EIN='EIN', EVA='EVA', THY='THY'),
+    '3PW': dict(DAL='DAL', KAL='KAL', AAR='AAR', THA='THA'),
+    '3RR': dict(ACA='ACA2', DLH='DLH', CPA='CPA', SIA='SIA', SAS='SAS', SWR='SWR', VIR='VIR', CSN='CSN'),
+    '3GE': dict(KLM='KLM', FIN='FIN', EIN='EIN', IBE='IBE', QFA='QFA2', QTR='QTR', PAL='PAL', CAL='CAL', THY='THY'),
+}
 AIRFRAMES = {
     'b738': dict(repo='b738', model='Models/737-800.xml', name='Boeing 737-800', size=(35.8, 39.5),
                  types=['B738', 'B737', 'B739', 'B38M', 'B39M'],
                  models=[r'^(LeftWing|RightWing|NoseGear|VertStab|HorzStab|Winglet2)\|'],
                  drop=[r'windows\.int$'],
-                 liveries=dict(dir='Models/Liveries-800', default='blnk', map=dict(
+                 liveries=dict(reg=B738_REG, dir='Models/Liveries-800', default='blnk', map=dict(
                      AAL='AAL', DAL='DAL', UAL='UAL', SWA='SWA-new', ASA='ASA2', ACA='ACA', BAW='BA', DLH='DLH', AFR='AFR', KLM='KLM'))),
     'a320': dict(repo='a320', model='Models/A320-200-CFM.xml', name='Airbus A320-200', size=(34.1, 37.6), types=['A320'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 0},
-                 liveries=dict(dir='Models/Liveries/A320', default='CFM/blank', map=dict(
-                     AAL='CFM/AAL', DAL='CFM/DAL', UAL='IAE/UAL3', JBU='IAE/JBU-tartan', NKS='IAE/NKS', FFT='CFM/N201FR',
-                     ACA='CFM/ACA', BAW='CFM/BAW', DLH='CFM/DLH', AFR='CFM/F-GFKY'))),
+                 liveries=dict(reg=A320_REG, dir='Models/Liveries/A320', default='CFM/blank', map=dict(
+                     AAL='CFM/AAL', DAL='CFM/DAL', UAL='nav:A320 family/A320/IAE/UAL4', JBU='IAE/JBU-tartan', NKS='IAE/NKS',
+                     FFT='CFM/N201FR', ACA='CFM/ACA', BAW='CFM/BAW', DLH='CFM/DLH', AFR='CFM/F-GFKY'))),
     'a319': dict(repo='a320', family='a320', model='Models/A319-100-CFM.xml', name='Airbus A319-100', size=(34.1, 33.8), types=['A319'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 0},
-                 liveries=dict(dir='Models/Liveries/A319', default='CFM/Airbus', map=dict(
-                     AAL='CFM/AAL', DAL='CFM/DAL', FFT='CFM/N901FR', NKS='IAE/NKS2', BAW='IAE/BAW', DLH='CFM/DLH', AFR='CFM/AFR'))),
+                 liveries=dict(reg=A319_REG, dir='Models/Liveries/A319', default='CFM/Airbus', map=dict(
+                     AAL='CFM/AAL', DAL='CFM/DAL', UAL='nav:A320 family/A319/IAE/UAL2', FFT='CFM/N901FR', NKS='IAE/NKS2',
+                     BAW='IAE/BAW', DLH='CFM/DLH', AFR='CFM/AFR'))),
     'a321': dict(repo='a320', family='a320', model='Models/A321-200-CFM.xml', name='Airbus A321-200', size=(34.1, 44.5), types=['A321'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 0},
-                 liveries=dict(dir='Models/Liveries/A321', default='CFM/Airbus', map=dict(
-                     AAL='CFM/AAL', JBU='IAE/jetBlue', ACA='CFM/ACA-new', DLH='IAE/DLH', AFR='CFM/AFR'))),
+                 liveries=dict(reg=A321_REG, dir='Models/Liveries/A321', default='CFM/Airbus', map=dict(
+                     AAL='CFM/AAL', DAL='nav:A320 family/A321/CFM/DAL', JBU='IAE/jetBlue', ACA='CFM/ACA-new', DLH='IAE/DLH',
+                     AFR='CFM/AFR'))),
     'a20n': dict(repo='a320', family='a320', model='Models/A320neo-CFM.xml', name='Airbus A320neo', size=(35.8, 37.6), types=['A20N'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 1},
-                 liveries=dict(dir='Models/Liveries/A320', default='CFM-NEO/blank', map=dict(
-                     AAL='CFM/AAL', DAL='CFM/DAL', UAL='IAE/UAL3', JBU='IAE/JBU-tartan', NKS='IAE/NKS', FFT='CFM/N201FR',
+                 liveries=dict(reg=A320_REG, dir='Models/Liveries/A320', default='CFM-NEO/blank', map=dict(
+                     AAL='CFM/AAL', DAL='CFM/DAL', UAL='nav:A320 family/A320/IAE/UAL4', JBU='IAE/JBU-tartan', NKS='IAE/NKS', FFT='CFM/N201FR',
                      ACA='CFM/ACA', BAW='CFM/BAW', DLH='CFM/DLH', AFR='CFM/F-GFKY'))),
     'a21n': dict(repo='a320', family='a320', model='Models/A321neo-CFM.xml', name='Airbus A321neo', size=(35.8, 44.5), types=['A21N'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 1},
-                 liveries=dict(dir='Models/Liveries/A321', default='CFM-NEO/Airbus', map=dict(
-                     AAL='CFM/AAL', JBU='IAE/jetBlue', ACA='CFM/ACA-new', DLH='CFM-NEO/DLH', AFR='CFM/AFR'))),
+                 liveries=dict(reg=A21N_REG, dir='Models/Liveries/A321', default='CFM-NEO/Airbus', map=dict(
+                     AAL='nav:A320 family/A321/CFM-NEO/AAL', DAL='nav:A320 family/A321/PW-NEO/DAL', JBU='IAE/jetBlue',
+                     ACA='CFM/ACA-new', DLH='CFM-NEO/DLH', AFR='CFM/AFR'))),
     'e170': dict(repo='ejet', model='XMLs/ERJ-170.xml', name='Embraer 170', size=(26.0, 29.9), types=['E170'],
                  **EJET,
-                 liveries=dict(dir='Models/Liveries/ERJ170', default='Blank', map=dict(
+                 liveries=dict(reg=E170_REG, dir='Models/Liveries/ERJ170', default='Blank', map=dict(
                      DAL='DEL', UAL='N640RW', FFT='FRO', BAW='BA', AFR='AFR'))),
     'e175': dict(repo='ejet', model='XMLs/ERJ-175.xml', name='Embraer 175', size=(26.0, 31.7), types=['E75L', 'E75S', 'E175'],
                  **EJET,
-                 liveries=dict(dir='Models/Liveries/ERJ175', default='Blank', map=dict(DAL='DEL', UAL='ASH', ACA='ACA'))),
+                 liveries=dict(reg=E175_REG, dir='Models/Liveries/ERJ175', default='Blank', map=dict(DAL='DEL', UAL='ASH', ACA='ACA'))),
     'e190': dict(repo='ejet', model='XMLs/ERJ-190.xml', name='Embraer 190', size=(28.7, 36.2), types=['E190', 'E195'],
                  **EJET,
                  liveries=dict(dir='Models/Liveries/ERJ190', default='Blank', map=dict(
                      JBU='N267JB', ACA='ACA', KLM='KLC', DLH='DLH-CL', AFR='HOP'))),
     'crj7': dict(repo='crj', model='Models/CRJ700.xml', name='Bombardier CRJ700', size=(23.2, 32.3), types=['CRJ7'], **CRJ,
-                 liveries=dict(dir='Models/Liveries/CRJ700', default='Blank', map=dict(UAL='ASH', AAL='EXK', BAW='DAN'))),
+                 liveries=dict(reg=CRJ7_REG, dir='Models/Liveries/CRJ700', default='Blank', map=dict(UAL='ASH', AAL='EXK', BAW='DAN'))),
     'crj9': dict(repo='crj', model='Models/CRJ900.xml', name='Bombardier CRJ900', size=(24.9, 36.2), types=['CRJ9'], **CRJ,
-                 liveries=dict(dir='Models/Liveries/CRJ900', default='Blank', map=dict(DAL='SKW', SKW='SKW', ACA='JZA-3'))),
+                 liveries=dict(reg=CRJ9_REG, dir='Models/Liveries/CRJ900', default='Blank', map=dict(DAL='SKW', SKW='SKW', ACA='JZA-3'))),
     'b77w': dict(repo='b777', model='Models/777-300ER-v2.xml', name='Boeing 777-300ER', size=(64.8, 73.9), types=['B77W'], **B777,
                  liveries=dict(dir='Models/Liveries-300ER', default='AFR2blanc', map=dict(
                      AAL='AFR2american', BAW='AFR2Britsh', KLM='AFR2KLM', UAE='AFR2emirates', AFR='AFR2', CPA='AFR2CATHAY', QTR='AFR2QUA'))),
     'b772': dict(repo='b777', model='Models/777-200ER-v2.xml', name='Boeing 777-200ER', size=(60.9, 63.7), types=['B772', 'B77L'], **B777,
                  liveries=dict(dir='Models/Liveries-200ER', default='AFR2blanc', map=dict(
                      AAL='AFR2american', BAW='AFR2Britsh', KLM='AFR2KLM', UAE='AFR2emirates', AFR='AFR2'))),
+    'b752': dict(repo='b757', model='Models/757-200.xml', name='Boeing 757-200', size=(38.1, 47.3), types=['B752', 'B753'],
+                 models=[r'^(PW_engines|winglets)\|'], show=r'winglets', props={'sim/model/variant': 0},
+                 slot_textures={'FIN.png': 'texture'}, compress=False, drop=[r'/Light$', r'wiper', r'/Door\d$'], coarsen={r'Tires': 0.035}, crease={r'Tires': 80},
+                 liveries=dict(reg=B752_REG, dir='Models/Liveries', default='BLN', map=dict(
+                     DAL='p2938:757/757-200/DAL3', UAL='p2938:757/757-200/UAL', AAL='p2938:757/757-200/AAL3', BAW='BAW', ICE='p2938:757/757-200/ICE'))),
+    'b712': dict(repo='b717', model='Models/717-200.xml', name='Boeing 717-200', size=(28.4, 37.8), types=['B712'], models=[],
+                 glass=r'Windows', drop=[r'DoorInt$'], compress=False,
+                 liveries=dict(reg=B712_REG, dir='Models/Liveries', default=None, map=dict(DAL='nav:717/DAL'))),
+    'bcs1': dict(repo='cs', model='Models/CS100.xml', name='Airbus A220-100', size=(35.1, 35.0), types=['BCS1', 'BCS3'], models=[],
+                 glass=r'/windows$', drop=[r'/interior$'], compress=False, slot_textures={'engines.png': 'texture-engine'},
+                 liveries=dict(dir='Models/Liveries/CS100', default='default', map=dict(DAL='delta', SWR='swiss'))),
+    'b763': dict(repo='b767', model='Models/767-300.xml', name='Boeing 767-300', size=(47.6, 54.9), types=['B763', 'B764'], models=[r'^winglets\|'],
+                 show=r'winglets', compress=False,
+                 liveries=dict(reg=B763_REG, dir='Models/Liveries', default=None, map=dict(
+                     DAL='DAL', UAL='nav:767/UAL7', ACA='ACA', BAW='BAW', AFR='AFR', KLM='KLM', JAL='JAL', ANZ='ANZ',
+                     FDX='nav:767/FDX', UPS='nav:767/UPS', ICE='nav:767/ICE'))),
+    **{f'a33{n}{eng.lower()}': dict(
+        repo='a330', family='a330', model=f'Models/A330-{n}00-{eng}.xml', name=f'Airbus A330-{n}00 ({long})',
+        size=(60.3, 58.8 if n == 2 else 63.7), types=['A332', 'A338'] if n == 2 else ['A333', 'A339'],
+        models=[r'-main\.xml', r'pw4000|trent|cf6'], compress=False,
+        liveries=dict(reg=A330_REG.get(f'{n}{eng}', {}), dir=f'Models/Liveries/A33{n}{eng}', default='White', map=A330_LIVERIES[f'{n}{eng}']))
+       for n in (2, 3) for eng, long in (('PW', 'Pratt & Whitney'), ('RR', 'Rolls-Royce'), ('GE', 'General Electric'))},
+    'a359': dict(repo='a350', model='Models/A350XWB-900.xml', name='Airbus A350-900', size=(64.8, 66.8), types=['A359', 'A35K'], models=[],
+                 compress=False, reg_slot='bodyWork.texture',
+                 liveries=dict(reg=A359_REG, dir='Models/Liveries', default='default', map=dict(
+                     DAL='nav:A350/DAL', AFR='nav:A350/AFR', CPA='nav:A350/CPA', QTR='nav:A350/QTR', FIN='nav:A350/FIN', JAL='nav:A350/JAL',
+                     SIA='nav:A350/SIA', THY='nav:A350/THY', CAL='nav:A350/CAL', ETH='nav:A350/ETH', DLH='p2938:A350-family/DLH',
+                     AAR='p2938:A350-family/AAR'))),
     'b789': dict(repo='b787', model='Models/787-9.xml', name='Boeing 787-9', size=(60.1, 62.8), types=['B789', 'B788', 'B78X'],
                  models=[], drop=[r'/Cube(\.\d+)?$'], compress=False,
-                 liveries=dict(dir='Models/Liveries', default='Blank', map=dict(
+                 liveries=dict(reg=B789_REG, dir='Models/Liveries', default='Blank', map=dict(
                      UAL='UAL', DAL='DAL', ACA='ACA-new-livery', BAW='BAW', KLM='KLM', JAL='JAL', QFA='QAN', ANZ='ANZ'))),
 }
 
@@ -302,7 +414,7 @@ def parse_ac(path):
 def load_xml(path):
     with open(path, 'rb') as f:
         txt = f.read().decode('utf-8', 'replace')
-    txt = re.sub(r'<!--.*?-->', '', txt, flags=re.S)
+    txt = re.sub(r'<!--.*?-->', '', txt.lstrip('\ufeff'), flags=re.S)
     txt = re.sub(r'<\?xml[^>]*\?>', '', txt)
     txt = re.sub(r'<!DOCTYPE[^>]*>', '', txt)
     txt = re.sub(r'&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)', '&amp;', txt)
@@ -443,9 +555,14 @@ def collect(repo_dir, xml_rel, props, want_model, M=None, chain=(), parts=None, 
     sel, slot, other = ({k: (set(v) if isinstance(v, set) else list(v) if isinstance(v, list) else v) for k, v in d.items()}
                         for d in (inherit or ({}, {}, {})))
     if root is not None:
+        # An <animation> with a <name> and no <type> only names a set of objects for later animations.
+        sets = {}
+        for a in root.findall('animation'):
+            if a.findtext('name') and not (a.findtext('type') or '').strip():
+                sets[a.findtext('name').strip()] = [(o.text or '').strip() for o in a.findall('object-name')]
         for a in root.findall('animation'):
             typ = (a.findtext('type') or '').strip()
-            names = [(o.text or '').strip() for o in a.findall('object-name')]
+            names = [m for o in a.findall('object-name') for m in sets.get((o.text or '').strip(), [(o.text or '').strip()])]
             if typ == 'select':
                 c = a.find('condition')
                 ok = True if c is None else eval_cond(c, props)
@@ -695,9 +812,36 @@ def load_image(path):
     return im
 
 
-def save_texture(src, dst, max_px, quality=80):
+def blank_rects(im, rects):
+    """Paint over the registration an upstream livery has painted in (every aircraft of that airline
+    would otherwise wear the same one; the viewer draws each aircraft's own instead). rects are
+    (x0, y0, x1, y1) as fractions of the picture, y down, each around one line of lettering. Inside a
+    rectangle only the thin strokes go: every pixel that differs from a wide median of its
+    surroundings is replaced by that median, so stripes and colour boundaries under the lettering stay."""
+    im = im.copy()
+    W, H = im.size
+    for r in rects:
+        x0, y0 = int(r[0] * W), int(r[1] * H)
+        x1, y1 = int(math.ceil(r[2] * W)), int(math.ceil(r[3] * H))
+        k = max(5, int(1.5 * (y1 - y0)) | 1)
+        box = (max(0, x0 - k), max(0, y0 - k), min(W, x1 + k), min(H, y1 + k))
+        crop = im.crop(box)
+        med = crop.filter(ImageFilter.MedianFilter(k))
+        d = np.abs(np.asarray(crop).astype(np.int16) - np.asarray(med).astype(np.int16)).max(2)
+        mask = Image.fromarray(((d > 14) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
+        inside = Image.new('L', crop.size, 0)
+        inside.paste(255, (x0 - box[0], y0 - box[1], x1 - box[0], y1 - box[1]))
+        mask = Image.fromarray(np.minimum(np.asarray(mask), np.asarray(inside)))
+        crop.paste(med, (0, 0), mask)
+        im.paste(crop, box[:2])
+    return im
+
+
+def save_texture(src, dst, max_px, quality=80, blank=None):
     """Downsize to RGB JPEG. The alpha channel of FlightGear liveries is a reflection mask, not opacity."""
     im = load_image(src).convert('RGB')
+    if blank:
+        im = blank_rects(im, blank)
     w, h = im.size
     f = min(1.0, max_px / max(w, h))
     if f < 1:
@@ -722,6 +866,7 @@ def sample_texture(path, uv):
 
 # ---------------------------------------------------------------- build
 
+GEAR_DOWN = {f'gear/gear{i}/position-norm': 1 for i in ('', '[1]', '[2]', '[3]', '[4]')}    # properties every recipe starts from
 GEAR_RX = re.compile(r'gear/gear(\[\d+\])?/(position-norm|rollspeed|compression)|gear/(nose|main|left|right)', re.I)
 GLASS_RGB = (0.09, 0.12, 0.17)
 BAKE_AREA = 14.0          # textures covering less than this many square metres become vertex colours
@@ -832,15 +977,141 @@ def make_liner(parts, spec):
     return pt
 
 
-def livery_table(af, repo, used_slots):
-    """-> {livery id: {'name':..., 'slots': {slot: abs path}}}, read from the upstream livery XML files."""
+def reg_spots(groups, group_tex, origin, start, painted=None, slot_tex=None):
+    """Where the viewer should write an aircraft's registration, as [{p: point on the skin, n: outward
+    normal, uv, tex}, ...], one per side. Returns (general, by livery):
+    - by livery: where that livery had its own registration painted (the rectangles blanked in the
+      picture, looked up on the mesh through its texture coordinates), so the new one sits in its place;
+    - general: for liveries that never had one, a spot on each side of the rear fuselage at its widest
+      height, as far aft as there are two metres of clear skin, found by casting sideways rays."""
+    P, UV, TEX = [], [], []
+    for (key, gear, glass, two), g in groups.items():
+        if gear or glass:
+            continue
+        p = (np.concatenate(g['pos']) - origin).reshape(-1, 3, 3)
+        P.append(p); UV.append(np.concatenate(g['uv']).reshape(-1, 3, 2)); TEX += [group_tex.get((key, gear, glass, two))] * len(p)
+    if not P:
+        return []
+    P = np.concatenate(P); UV = np.concatenate(UV)
+    zmin, zmax = P[:, :, 2].min(), P[:, :, 2].max()
+    L = zmax - zmin
+    tz0, tz1 = P[:, :, 2].min(1), P[:, :, 2].max(1)
+    ty0, ty1 = P[:, :, 1].min(1), P[:, :, 1].max(1)
+    ylo, yhi = P[:, :, 1].min(), P[:, :, 1].max()
+
+    def cast(y, z, side):
+        cand = np.flatnonzero((tz0 <= z) & (tz1 >= z) & (ty0 <= y) & (ty1 >= y))
+        if not len(cand):
+            return None
+        A = P[cand]
+        a, b, c = A[:, 0][:, [2, 1]], A[:, 1][:, [2, 1]], A[:, 2][:, [2, 1]]
+        v0, v1, v2 = b - a, c - a, np.array([z, y]) - a
+        den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]
+        ok = np.abs(den) > 1e-12
+        den = np.where(ok, den, 1.0)
+        u = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den
+        v = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den
+        hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1)
+        if not hit.any():
+            return None
+        x = A[:, 0, 0] + u * (A[:, 1, 0] - A[:, 0, 0]) + v * (A[:, 2, 0] - A[:, 0, 0])
+        x = np.where(hit, x, -side * np.inf)
+        k = int(np.argmin(x) if side < 0 else np.argmax(x))
+        return float(x[k]), int(cand[k]), float(u[k]), float(v[k])
+
+    heights = np.arange(ylo + 0.3, yhi, 0.07)
+
+    def widest(z, side):
+        best = None
+        for y in heights:
+            h = cast(y, z, side)
+            if h and h[0] * side > 0 and (best is None or abs(h[0]) > abs(best[1][0])):
+                best = (y, h)
+        return best
+
+    ref = [widest(zmin + f * L, -1) for f in (0.14, 0.17)]
+    ref = [abs(b[1][0]) for b in ref if b]
+    if not ref:
+        return [], {}
+    R = min(ref)
+
+    by_livery = {}
+    on_slot = np.array([t == slot_tex for t in TEX])
+    for lid, rects in (painted or {}).items():
+        spots = {}
+        for r in rects:
+            uv = np.array([(r[0] + r[2]) / 2, 1 - (r[1] + r[3]) / 2])
+            a, b, c = UV[:, 0], UV[:, 1], UV[:, 2]
+            v0, v1, v2 = b - a, c - a, uv - a
+            den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]
+            ok = (np.abs(den) > 1e-14) & on_slot
+            den = np.where(ok, den, 1.0)
+            u = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den
+            v = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den
+            for k in np.flatnonzero(ok & (u >= 0) & (v >= 0) & (u + v <= 1)):
+                p = P[k, 0] + u[k] * (P[k, 1] - P[k, 0]) + v[k] * (P[k, 2] - P[k, 0])
+                nrm = np.cross(P[k, 1] - P[k, 0], P[k, 2] - P[k, 0])
+                if abs(p[0]) < 0.35 * R or np.linalg.norm(nrm) < 1e-12:
+                    continue                                # the fin, or a horizontal surface: not a fuselage side
+                side = 1 if p[0] > 0 else -1
+                nrm = nrm / np.linalg.norm(nrm)
+                if nrm[0] * side < 0:
+                    nrm = -nrm
+                if nrm[0] * side < 0.45 or (side in spots and abs(spots[side]['p'][0]) >= abs(p[0])):
+                    continue
+                spots[side] = {'p': [round(float(x), 3) for x in p], 'n': [round(float(x), 4) for x in nrm],
+                               'uv': [round(float(uv[0]), 5), round(float(uv[1]), 5)], 'tex': slot_tex}
+        if len(spots) == 2:
+            by_livery[lid] = [spots[-1], spots[1]]
+        else:
+            print(f'   ! {lid}: painted registration found on {len(spots)} side(s) of the mesh; using the general spot')
+    f = start
+    while f > 0.5:
+        z = zmin + f * L
+        spots = []
+        for side in (-1, 1):
+            best = None
+            for y in heights:                               # widest point of the fuselage itself
+                h = cast(y, z, side)
+                if h and h[0] * side > 0.45 * R and abs(h[0]) <= 1.08 * R and (best is None or abs(h[0]) > abs(best[1][0])):
+                    best = (y, h)
+            if not best:
+                break
+            y, h = best
+            row = [cast(y + dy, z + dz, side) for dz in (-1.1, -0.55, 0.0, 0.55, 1.1) for dy in (-0.18, 0.18)]
+            if any(r is None or not (0.4 * R < r[0] * side <= 1.08 * R) for r in row):
+                break
+            xs = [(row[2 * i][0] + row[2 * i + 1][0]) / 2 for i in range(5)]
+            if max(abs(xs[i + 1] - xs[i]) for i in range(4)) > 0.2:
+                break
+            slope = (xs[4] - xs[0]) / 2.2
+            n = np.array([float(side), -float(side) * slope])       # outward, square to the skin in plan view
+            n /= np.linalg.norm(n)
+            k = h[1]
+            uv = UV[k, 0] + h[2] * (UV[k, 1] - UV[k, 0]) + h[3] * (UV[k, 2] - UV[k, 0])
+            spots.append({'p': [round(h[0], 3), round(float(y), 3), round(float(z), 3)], 'n': [round(float(n[0]), 4), 0.0, round(float(n[1]), 4)],
+                          'uv': [round(float(uv[0]), 5), round(float(uv[1]), 5)], 'tex': TEX[k]})
+        if len(spots) == 2:
+            return spots, by_livery
+        f -= 0.02
+    return [], by_livery
+
+
+def livery_table(af, repo, used_slots, src):
+    """-> {livery id: {'name', 'slots': {slot: abs path}, 'stem', 'repo'}}, read from upstream livery XML
+    files. A stem written 'key:path/NAME' comes from a livery-only repository in REPOS."""
     lv = af.get('liveries')
     if not lv:
         return {}
     out = {}
     base = os.path.join(repo, os.path.dirname(af['model']))
-    for lid, stem in [('default', lv['default'])] + sorted(lv.get('map', {}).items()):
-        x = os.path.join(repo, lv['dir'], stem + '.xml')
+    for lid, stem in ([('default', lv['default'])] if lv.get('default') else []) + sorted(lv.get('map', {}).items()):
+        ext = None
+        if ':' in stem:
+            ext, rest = stem.split(':', 1)
+            x = os.path.join(repo_path(src, ext), rest + '.xml')
+        else:
+            x = os.path.join(repo, lv['dir'], stem + '.xml')
         if not os.path.isfile(x):
             print(f'   ! livery {stem} missing'); continue
         root = load_xml(x)
@@ -848,29 +1119,38 @@ def livery_table(af, repo, used_slots):
         if model is None or model.find('livery') is None:
             continue
         slots = {}
+        found = []                                        # (slot, path as written)
         for node in model:
             for k in node:
                 if k.tag.startswith('texture') and (k.text or '').strip():
-                    rel = k.text.strip().lstrip('/')
-                    slot = slot_name(node.tag, k.tag)
-                    if slot not in used_slots:           # e.g. night light maps, which the viewer does not use
-                        continue
-                    for b in (base, repo, os.path.join(repo, 'Models'), os.path.join(repo, lv['dir'])):
-                        t = find_texture(os.path.normpath(os.path.join(b, rel)))
-                        if t:
-                            slots[slot] = t
-                            break
-                    else:
-                        print(f'   ! livery {stem}: texture {rel} not found')
+                    found.append((slot_name(node.tag, k.tag), k.text))
+                for kk in k:                              # e.g. livery/bodyWork/texture
+                    if kk.tag.startswith('texture') and (kk.text or '').strip():
+                        found.append((slot_name(k.tag, kk.tag), kk.text))
+        for slot, text in found:
+            if slot not in used_slots:                    # e.g. night light maps, which the viewer does not use
+                continue
+            rel = text.strip().lstrip('/')
+            # livery packs keep the picture next to its XML, whatever path the XML names
+            tries = [os.path.join(os.path.dirname(x), os.path.basename(rel))]
+            tries += [os.path.join(b, rel) for b in (base, repo, os.path.join(repo, 'Models'), os.path.join(repo, lv['dir']))]
+            tries.append(os.path.join(base, os.path.basename(rel)))
+            for cand in tries:
+                t = find_texture(os.path.normpath(cand))
+                if t:
+                    slots[slot] = t
+                    break
+            else:
+                print(f'   ! livery {stem}: texture {rel} not found')
         if slots:
-            out[lid] = {'name': (model.findtext('livery/name') or stem).strip(), 'slots': slots, 'stem': stem}
+            out[lid] = {'name': (model.findtext('livery/name') or stem).strip(), 'slots': slots, 'stem': stem, 'repo': ext}
     return out
 
 
 def build_airframe(aid, af, src, out_dir):
     repo = repo_path(src, af['repo'])
     fam = af.get('family', af['repo'])
-    parts = collect(repo, af['model'], af.get('props', {}), lambda n, p: want_model(af, n, p))
+    parts = collect(repo, af['model'], {**GEAR_DOWN, **af.get('props', {})}, lambda n, p: want_model(af, n, p))
     parts = [p for p in parts if keep_part(af, p)]
 
     # Which texture files are livery slots: the files that livery-animated objects use. Upstream lists
@@ -890,7 +1170,7 @@ def build_airframe(aid, af, src, out_dir):
             if pt.texture and os.path.basename(pt.texture) == tex:
                 slot_of[pt.texture] = slot
     used_slots = set(slot_of.values())
-    liveries = livery_table(af, repo, used_slots)
+    liveries = livery_table(af, repo, used_slots, src)
 
     if af.get('liner'):
         liner = make_liner(parts, af['liner'])
@@ -1011,6 +1291,8 @@ def build_airframe(aid, af, src, out_dir):
     meshes = []
     tex_bytes = 0
 
+    group_tex = {}
+
     def put(arr):
         while len(blob) % 4:
             blob.append(0)
@@ -1068,12 +1350,15 @@ def build_airframe(aid, af, src, out_dir):
         else:
             m['idx'] = put(t.astype('<u2')); m['idx32'] = False
         meshes.append(m)
+        group_tex[(key, gear, glass, two)] = m['tex']
 
     # liveries
     lv_out = {}
     lv_bytes = []
     written = {}                          # source picture -> output file; liveries often share some
     slot_px = af.get('slot_px', {})
+    regs = af.get('liveries', {}).get('reg', {})          # painted registrations to blank, per livery
+    reg_slot = af.get('reg_slot', 'texture')
     for lid, L in liveries.items():
         files = {}
         for slot in sorted(used_slots):
@@ -1087,22 +1372,25 @@ def build_airframe(aid, af, src, out_dir):
                 while name in written.values():
                     name = f'{fam}/{aid}-{stem}-{n}.jpg'; n += 1
                 written[t] = name
-                lv_bytes.append(save_texture(t, os.path.join(out_dir, name), slot_px.get(slot, slot_px.get('*', af.get('tex_max', TEX_MAX)))))
+                lv_bytes.append(save_texture(t, os.path.join(out_dir, name), slot_px.get(slot, slot_px.get('*', af.get('tex_max', TEX_MAX))),
+                                             blank=regs.get(lid) if slot == reg_slot else None))
             files[slot] = written[t]
         if files:
-            lv_out[lid] = {'name': L['name'], 'source': L['stem'], 'files': files}
-    if liveries and 'default' not in lv_out:
+            lv_out[lid] = {'name': L['name'], 'source': L['stem'], 'files': files, 'repo': L['repo']}
+    if liveries and af['liveries'].get('default') and 'default' not in lv_out:
         raise SystemExit(f'{aid}: default livery missing')
     # a livery that lacks a slot falls back to the default livery's file
     for lid, L in lv_out.items():
         for slot, f in lv_out.get('default', {}).get('files', {}).items():
             L['files'].setdefault(slot, f)
 
+    reg_general, reg_by = reg_spots(groups, group_tex, origin, af.get('reg_at', 0.84), regs, 'livery:' + reg_slot)
     header = {
         'v': 1, 'id': aid, 'name': af['name'], 'span': round(float(span), 2), 'len': round(float(length), 2),
         'height': round(float(height), 2), 'step': step, 'min': [float(x) for x in lo_o],
         'max': [float(x) for x in (hi - origin)], 'lights': lights, 'strobes': [r3(tipL), r3(tipR)],
         'beacon': r3([0, float(b2[:, 1].min()) - 0.05 if len(b2) else 0.0, 0]), 'meshes': meshes,
+        'reg': reg_general, 'regBy': reg_by,
     }
     hj = json.dumps(header, separators=(',', ':')).encode()
     hj += b' ' * (-len(hj) % 4)
@@ -1122,6 +1410,7 @@ def build_airframe(aid, af, src, out_dir):
         'textures': sorted(set(m['tex'] for m in meshes if m['tex'] and not m['tex'].startswith('livery:'))),
         'textureBytes': tex_bytes, 'liveries': {lid: L['files'] for lid, L in lv_out.items()},
         'liveryNames': {lid: L['name'] for lid, L in lv_out.items()},
+        'liveryRepos': {lid: L['repo'] for lid, L in lv_out.items() if L.get('repo')},
         'liveryBytes': sum(lv_bytes),
     }
 
@@ -1132,18 +1421,22 @@ DONE_TEX = {}
 def write_notices(out, src, index):
     """README.md and the upstream licence files that must travel with the converted models."""
     used = sorted({a['repo'] for a in index['airframes'].values()})
+    packs = sorted({k for a in index['airframes'].values() for k in a.get('liveryRepos', {}).values()})
     L = ['# Detailed aircraft models', '',
          'The files in this folder are conversions of aircraft made by the [FlightGear](https://www.flightgear.org) '
          'flight simulator community. They are **not** covered by the licence of the rest of Tarmac.', '',
          '- **Licence:** GNU General Public License, version 2 or (at your option) any later version (GPL-2.0-or-later), '
-         'the licence FlightGear aircraft are published under. The exact wording of each upstream licence file is noted '
-         'below, and the files themselves are copied into `licenses/`.',
+         'the licence FlightGear aircraft are published under, except where a source below names another version '
+         '(the Boeing 767-300 is under version 3). The exact wording of each upstream licence file is noted below, '
+         'and the files themselves are copied into `licenses/`.',
          '- **Derived works:** every `.bin` geometry file and every `.jpg` texture here is derived from the upstream '
          'models and liveries named below and is distributed under the same licence. If you pass these files on, keep '
          'this notice and the `licenses/` folder with them.',
          '- **Source and converter:** the upstream repositories at the commits listed below are the source. The '
          'conversion is done by `tools/fg_models.py` in the Tarmac source, which records what it keeps and drops for '
-         'each airframe (exterior only, gear down, flaps up, doors closed; textures downsized to JPEG).',
+         'each airframe (exterior only, gear down, flaps up, doors closed; textures downsized to JPEG). It also paints '
+         'over the registration that many liveries carry, so that the viewer can write each aircraft\'s own; a copy of '
+         'the converter is published next to these files.',
          '- **No warranty.** Not for navigation or any operational use.',
          '- Airline names and logos on the liveries are trademarks of their owners and appear only because the '
          'upstream liveries depict real aircraft. No affiliation or endorsement is implied.', '',
@@ -1155,13 +1448,30 @@ def write_notices(out, src, index):
               f'- Repository: <{r["url"]}>',
               f'- Commit: `{r["commit"]}`',
               f'- Authors, as credited upstream: {r["authors"]}.',
-              f'- Licence: GPL-2.0-or-later. {r["licence"]} Copy in `licenses/{key}/`.',
+              f'- Licence: {r.get("spdx", "GPL-2.0-or-later")}. {r["licence"]} Copy in `licenses/{key}/`.',
               '- Converted files:']
         for aid, a in afs:
-            lv = ', '.join(sorted(k for k in a['liveries'] if k != 'default')) or 'none'
+            other = a.get('liveryRepos', {})
+            lv = sorted(k + (f' (from {REPOS[other[k]]["authors"]})' if k in other else '') for k in a['liveries'] if k != 'default')
+            lv = ', '.join((['neutral default'] if 'default' in a['liveries'] else []) + lv) or 'none'
             L.append(f'  - `{a["file"]}` {a["name"]}, for ICAO types {", ".join(a["types"])}; '
-                     f'liveries: neutral default, {lv} (textures in `{a.get("family", a["repo"])}/`)')
+                     f'liveries: {lv} (textures in `{a.get("family", a["repo"])}/`)')
         L.append('')
+    for key in packs:
+        r = REPOS[key]
+        L += [f'### {r["title"]}', '',
+              f'- Repository: <{r["url"]}>',
+              f'- Commit: `{r["commit"]}`',
+              f'- Author, as credited upstream: {r["authors"]}.',
+              f'- Licence: {r.get("spdx", "GPL-2.0-or-later")}. {r["licence"]} Copy in `licenses/{key}/`.',
+              '- Liveries used, painted for the models above:']
+        for aid, a in index['airframes'].items():
+            mine = sorted(k for k, v in a.get('liveryRepos', {}).items() if v == key)
+            if mine:
+                L.append(f'  - {a["name"]} (`{a["file"]}`): {", ".join(mine)}')
+        L.append('')
+    for key in used + packs:
+        r = REPOS[key]
         d = os.path.join(out, 'licenses', key)
         os.makedirs(d, exist_ok=True)
         for f in r['files']:
@@ -1196,14 +1506,18 @@ def cmd_build(args):
             continue
         index['airframes'][aid] = build_airframe(aid, af, args.src, out)
     index['airframes'] = {k: v for k, v in index['airframes'].items() if k in AIRFRAMES}
-    types = {}
+    index['airframes'] = {k: index['airframes'][k] for k in AIRFRAMES if k in index['airframes']}
+    options = {}
     for aid, a in index['airframes'].items():
         for t in a['types']:
-            types.setdefault(t, aid)
-    index['types'] = types
+            options.setdefault(t, []).append(aid)
+    # `types` names the first choice for a type; `typeOptions` lists every airframe that can stand for
+    # it, in order: the viewer takes the first one that has the airline's livery (engine variants).
+    index['types'] = {t: v[0] for t, v in options.items()}
+    index['typeOptions'] = {t: v for t, v in options.items() if len(v) > 1}
     index['airlines'] = AIRLINES
-    index['sources'] = {k: {'url': r['url'], 'commit': r['commit'], 'license': 'GPL-2.0-or-later'} for k, r in REPOS.items()
-                        if any(a['repo'] == k for a in index['airframes'].values())}
+    index['sources'] = {k: {'url': r['url'], 'commit': r['commit'], 'license': r.get('spdx', 'GPL-2.0-or-later')} for k, r in REPOS.items()
+                        if any(a['repo'] == k or k in a.get('liveryRepos', {}).values() for a in index['airframes'].values())}
     write_notices(out, args.src, index)
     total = 0
     for root, _, files in os.walk(out):
@@ -1243,7 +1557,7 @@ def cmd_inspect(args):
     if args.models:
         list_models(repo, af['model'])
         return
-    parts = collect(repo, af['model'], af.get('props', {}), lambda n, p: True if args.all else want_model(af, n, p))
+    parts = collect(repo, af['model'], {**GEAR_DOWN, **af.get('props', {})}, lambda n, p: True if args.all else want_model(af, n, p))
     print(f'{"object":34} {"src":28} {"nv":>6} {"tex":22} {"slot":10} {"x0":>6} {"x1":>6} {"y0":>6} {"y1":>6} {"z0":>6} {"z1":>6}  select / animations')
     for pt in parts:
         lo, hi = pt.V.min(0), pt.V.max(0)
@@ -1266,9 +1580,9 @@ def want_model(af, name, rel):
 
 
 def keep_part(af, pt):
-    if pt.hidden:
-        return False
     full = '/'.join(pt.names)
+    if pt.hidden and not (af.get('show') and re.search(af['show'], full, re.I)):
+        return False
     for rx in af.get('drop', []):
         if re.search(rx, full, re.I):
             return False
