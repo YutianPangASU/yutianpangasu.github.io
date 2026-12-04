@@ -18,7 +18,7 @@
   "LFPG",
   "EDDF"
  ],
- "relay": "https://visits.yutianpang.com/tarmac",
+ "relay": "https://tarmac-api.yutianpang.com/api",
  "recordings": [
   "KAUS",
   "KSFO",
