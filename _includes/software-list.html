@@ -1,0 +1,20 @@
+{% comment %}
+  Product list for the Software tab, shared by /software/ and /zh/software/.
+  Entries live in _data/software.yml; each text field may have a _zh twin.
+{% endcomment %}
+{% include base_path %}
+<div class="software-list">
+{% for item in site.data.software %}
+  {% if page.lang == "zh" and item.points_zh %}{% assign points = item.points_zh %}{% else %}{% assign points = item.points %}{% endif %}
+  {% if item.url contains "://" %}{% assign item_url = item.url %}{% else %}{% assign item_url = base_path | append: item.url %}{% endif %}
+  <section class="software-item" id="{{ item.id }}">
+    <h2 class="software-item__title"><a href="{{ item_url }}">{% include t.html en=item.title zh=item.title_zh %}</a></h2>
+    {% if item.tagline %}<p class="software-item__tagline">{% include t.html en=item.tagline zh=item.tagline_zh %}</p>{% endif %}
+    {% if item.image %}<a class="software-item__shot" href="{{ item_url }}"><img src="{{ base_path }}{{ item.image }}" alt="{% include t.html en=item.image_alt zh=item.image_alt_zh %}" loading="lazy" width="1280" height="720"></a>{% endif %}
+    {% if item.summary %}<p class="software-item__summary">{% include t.html en=item.summary zh=item.summary_zh %}</p>{% endif %}
+    {% if points %}<ul class="software-item__points">{% for point in points %}<li>{{ point }}</li>{% endfor %}</ul>{% endif %}
+    {% if item.button %}<p class="software-item__actions"><a class="btn" href="{{ item_url }}">{% include t.html en=item.button zh=item.button_zh %}</a></p>{% endif %}
+    {% if item.note %}<p class="software-item__note">{% include t.html en=item.note zh=item.note_zh %}</p>{% endif %}
+  </section>
+{% endfor %}
+</div>

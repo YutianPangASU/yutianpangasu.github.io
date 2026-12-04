@@ -470,6 +470,116 @@ ${cards || "<p>No messages yet.</p>"}`;
 }
 
 // ---------------------------------------------------------------------------
+// Tarmac relay (yutianpang.com/tarmac/, the live 3D airport demo).
+//
+// The open ADS-B feeds and the Aviation Weather Center send no CORS headers, so
+// a browser cannot read them directly. These two read-only routes fetch them
+// here and hand the result to the page. Answers are kept for a few seconds so
+// that many visitors watching one airport cost the feeds one request, and the
+// routes never touch the database.
+//
+//   GET /tarmac/aircraft?icao=KAUS&lat=30.19&lon=-97.67
+//   GET /tarmac/metar?icao=KAUS
+
+const TARMAC_ORIGIN = /^https:\/\/(www\.)?yutianpang\.com$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const TARMAC_AGENT = "tarmac-airport-viewer/0.1";
+const TARMAC_RADIUS_NM = 60;
+/* adsb.lol is open data (ODbL). adsb.fi is asked only when adsb.lol does not answer. */
+const TARMAC_FEEDS = [
+  ["adsb.lol", (la, lo) => `https://api.adsb.lol/v2/point/${la}/${lo}/${TARMAC_RADIUS_NM}`],
+  ["adsb.fi", (la, lo) => `https://opendata.adsb.fi/api/v3/lat/${la}/lon/${lo}/dist/${TARMAC_RADIUS_NM}`],
+];
+const TARMAC_KEEP = ["hex", "flight", "r", "t", "desc", "ownOp", "lat", "lon", "alt_baro", "alt_geom", "gs", "track",
+  "true_heading", "mag_heading", "baro_rate", "geom_rate", "squawk", "category", "emergency",
+  "nav_qnh", "nav_altitude_mcp", "ias", "mach", "type"];
+const tarmacMemo = new Map();   /* key -> { at, value, pending }; lives as long as this isolate */
+
+function tarmacCached(key, ttlMs, staleMs, load) {
+  const now = Date.now();
+  let e = tarmacMemo.get(key);
+  if (e && e.value !== undefined && now - e.at < ttlMs) return Promise.resolve(e.value);
+  if (e && e.pending) return e.pending;
+  if (!e) { e = { at: 0, value: undefined, pending: null }; tarmacMemo.set(key, e); }
+  e.pending = load()
+    .then(v => { e.value = v; e.at = Date.now(); return v; })
+    .catch(err => {
+      if (e.value !== undefined && Date.now() - e.at < staleMs) return e.value;   /* last good answer */
+      throw err;
+    })
+    .finally(() => { e.pending = null; });
+  if (tarmacMemo.size > 400) {
+    for (const [k, v] of tarmacMemo) { if (!v.pending && now - v.at > 300000) tarmacMemo.delete(k); }
+  }
+  return e.pending;
+}
+
+async function tarmacGet(target, ms) {
+  const r = await fetch(target, { headers: { "User-Agent": TARMAC_AGENT, "Accept": "application/json" }, signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw new Error("upstream " + r.status);
+  return r.json();
+}
+
+async function tarmacAircraft(la, lo) {
+  const status = {};
+  for (const [name, target] of TARMAC_FEEDS) {
+    let d;
+    try { d = await tarmacGet(target(la, lo), 6000); } catch (err) { status[name] = { ok: false, err: String(err.message || err).slice(0, 80) }; continue; }
+    if (!d || !Array.isArray(d.ac)) { status[name] = { ok: false, err: "unexpected answer" }; continue; }
+    status[name] = { ok: true, err: "" };
+    let pnow = Number(d.now) || Date.now();
+    if (pnow < 1e11) pnow *= 1000;            /* some feeds report seconds */
+    const ac = [];
+    for (const a of d.ac) {
+      if (a.lat == null || a.lon == null || !a.hex) continue;
+      const rec = {};
+      for (const k of TARMAC_KEEP) { if (a[k] != null) rec[k] = a[k]; }
+      if (typeof rec.flight === "string") rec.flight = rec.flight.trim();
+      rec.tp = Math.round(pnow - (Number(a.seen_pos) || 0) * 1000);   /* when this position was heard */
+      rec.src = name;
+      ac.push(rec);
+    }
+    return { now: Math.round(pnow), server: Date.now(), sources: [name], status, ac };
+  }
+  throw new Error("no feed answered");
+}
+
+async function handleTarmac(request, url) {
+  const origin = request.headers.get("Origin") || "";
+  if (!TARMAC_ORIGIN.test(origin)) return json({ ok: false, error: "This relay only serves yutianpang.com." }, {}, 403);
+  if (request.method !== "GET") return json({ ok: false, error: "GET only" }, {}, 405);
+  const fresh = { "Cache-Control": "no-store" };
+  const icao = (url.searchParams.get("icao") || "").toUpperCase();
+  if (!/^[A-Z0-9]{3,4}$/.test(icao)) return json({ ok: false, error: "icao" }, fresh, 400);
+
+  if (url.pathname === "/tarmac/aircraft") {
+    const lat = Number(url.searchParams.get("lat")), lon = Number(url.searchParams.get("lon"));
+    if (url.searchParams.get("lat") === null || url.searchParams.get("lon") === null || !(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180)) {
+      return json({ ok: false, error: "lat, lon" }, fresh, 400);
+    }
+    const la = lat.toFixed(2), lo = lon.toFixed(2);
+    try {
+      return json(await tarmacCached("ac:" + la + "," + lo, 2500, 20000, () => tarmacAircraft(la, lo)), fresh);
+    } catch (err) {
+      return json({ ok: false, sources: [], ac: [], error: String(err.message || err) }, fresh, 502);
+    }
+  }
+
+  if (url.pathname === "/tarmac/metar") {
+    try {
+      const m = await tarmacCached("metar:" + icao, 120000, 1800000, async () => {
+        const rows = await tarmacGet("https://aviationweather.gov/api/data/metar?ids=" + icao + "&format=json&taf=true", 10000);
+        return Array.isArray(rows) && rows.length ? rows[0] : null;
+      });
+      return json(m, { "Cache-Control": "public, max-age=60" });
+    } catch (err) {
+      return json(null, fresh, 502);
+    }
+  }
+
+  return json({ ok: false, error: "not found" }, fresh, 404);
+}
+
+// ---------------------------------------------------------------------------
 
 export default {
   async fetch(request, env) {
@@ -477,6 +587,8 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS });
     }
+    /* Polled every few seconds by the airport demo, so it is answered before any database work. */
+    if (url.pathname.startsWith("/tarmac/")) return handleTarmac(request, url);
     await ensureSchema(env.DB);
 
     if (url.pathname === "/hit") {
@@ -584,6 +696,6 @@ th{background:#edf3f7}</style>
       return new Response(html, { headers: adminHeaders(env, keys) });
     }
 
-    return json({ service: "visitor logger", endpoints: ["/hit", "/visits", "/admin?key=…", "/china", "POST /contact", "/inbox"] });
+    return json({ service: "visitor logger", endpoints: ["/hit", "/visits", "/admin?key=…", "/china", "POST /contact", "/inbox", "/tarmac/aircraft", "/tarmac/metar"] });
   },
 };

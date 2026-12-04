@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tarmac: live 3D airport</title>
+<meta name="description" content="Live aircraft over a 3D airport, built from open data.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e141b'/%3E%3Cpath d='M16 4l2 9 10 6v3l-10-3-1 6 3 2v2l-4-1-4 1v-2l3-2-1-6-10 3v-3l10-6z' fill='%23ffb84d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+<div id="stage"><canvas id="gl"></canvas><div id="labels"></div></div>
+
+<header id="topbar" class="panel">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Tarmac</span></div>
+  <form id="airport-form" autocomplete="off">
+    <label class="sr" for="airport-input">Airport ICAO code</label>
+    <input id="airport-input" list="airport-list" maxlength="4" spellcheck="false" placeholder="ICAO">
+    <datalist id="airport-list"></datalist>
+    <button type="submit" title="Load airport">Go</button>
+  </form>
+  <div id="airport-name"></div>
+  <div class="spacer"></div>
+  <a id="home-link" hidden></a>
+  <div id="clock" title="Airport local time and UTC"></div>
+  <button id="feed" class="feed" title="Data feed status"><span class="dot"></span><span id="feed-text">connecting</span></button>
+</header>
+
+<aside id="traffic" class="panel">
+  <div class="tabs" role="tablist">
+    <button data-tab="arrival" class="on">Arrivals <i id="n-arrival">0</i></button>
+    <button data-tab="departure">Departures <i id="n-departure">0</i></button>
+    <button data-tab="ground">Ground <i id="n-ground">0</i></button>
+    <button data-tab="all">All <i id="n-all">0</i></button>
+  </div>
+  <div id="list" role="list"></div>
+</aside>
+
+<div id="right">
+  <section id="weather" class="panel" aria-label="Weather"></section>
+  <section id="detail" class="panel" hidden aria-label="Selected aircraft"></section>
+  <section id="audio" class="panel" hidden aria-label="ATC audio"></section>
+</div>
+
+<nav id="controls" class="panel">
+  <div class="seg" id="mode-seg" title="Camera">
+    <button data-mode="orbit" class="on">Orbit</button>
+    <button data-mode="tower">Tower</button>
+    <button data-mode="follow" disabled>Chase</button>
+    <button data-mode="cockpit" disabled>Cockpit</button>
+  </div>
+  <div class="seg" id="time-seg" title="Time of day">
+    <button data-time="live" class="on">Live</button>
+    <button data-time="day">Day</button>
+    <button data-time="dusk">Dusk</button>
+    <button data-time="night">Night</button>
+  </div>
+  <div class="toggles">
+    <button data-toggle="labels" class="on" title="Aircraft labels (L)">Labels</button>
+    <button data-toggle="trails" class="on" title="Flight trails (T)">Trails</button>
+    <button data-toggle="buildings" class="on" title="3D buildings (B)">Buildings</button>
+    <button data-toggle="overlay" title="Runways and taxiways drawn from map data (M)">Map</button>
+    <button data-toggle="clouds" class="on" title="Cloud layers from the METAR (C)">Clouds</button>
+    <button data-toggle="enlarge" class="on" title="Draw distant aircraft larger so they stay visible (E)">Enlarge</button>
+    <button data-toggle="audio" title="ATC audio (A)">ATC</button>
+  </div>
+  <div class="seg">
+    <button id="btn-home" title="Reset the view (H)">Home</button>
+    <button id="btn-top" title="Look straight down">Top</button>
+  </div>
+</nav>
+
+<footer id="credit">
+  <span id="tiles-status"></span>
+  <button id="btn-credits">Data and credits</button>
+</footer>
+
+<div id="loading"><div class="box"><div class="mark big" aria-hidden="true"></div><p id="loading-text">Starting…</p></div></div>
+
+<dialog id="credits">
+  <h2>Data and credits</h2>
+  <p>Tarmac draws everything from open data. Positions are for interest only and must not be used for navigation.</p>
+  <ul>
+    <li><b>Aircraft positions:</b> <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ODbL) and <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a> (personal, non-commercial use), from volunteer ADS-B receivers.</li>
+    <li><b>Weather and airport reference data:</b> <a href="https://aviationweather.gov" target="_blank" rel="noopener">NWS Aviation Weather Center</a>.</li>
+    <li><b>Runways, taxiways, gates and buildings:</b> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL), via the Overpass API.</li>
+    <li><b>Aerial imagery (United States):</b> USGS National Map and USDA NAIP, public domain.</li>
+    <li><b>Imagery elsewhere:</b> <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0.</li>
+    <li><b>Elevation:</b> Terrain Tiles on AWS Open Data (Mapzen; USGS 3DEP, SRTM and other public sources).</li>
+    <li><b>Flight routes:</b> Virtual Radar Server standing data, CC0.</li>
+    <li><b>3D engine:</b> three.js, MIT licence. Aircraft shapes are generated in code; colours are approximate and no airline artwork is used.</li>
+  </ul>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

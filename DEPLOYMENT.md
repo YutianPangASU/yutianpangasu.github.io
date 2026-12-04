@@ -212,3 +212,41 @@ is the signal worth watching on the faculty market.
 No self-hosted tracker can give complete mainland numbers. Only analytics
 hosted inside China (Baidu Tongji) would, at the cost of handing the visitor
 log to Baidu.
+
+## Tarmac demo (Software tab)
+
+`/tarmac/` is the hosted copy of Tarmac, the live 3D airport viewer listed on
+the Software tab (`_data/software.yml`, `_includes/software-list.html`). The
+folder is generated, so do not edit it by hand. The source lives outside this
+repository in `~/research/tarmac`; rebuild the folder from there:
+
+    cd ~/research/tarmac
+    python3 tools/build_site.py --out ../webpage/tarmac \
+        --relay https://visits.yutianpang.com/tarmac \
+        --airports KAUS,KSFO,KLAX,KJFK,KORD,KATL,KDFW,KDEN,KSEA,KBOS,KPHX,KLAS,EGLL,EHAM,LFPG,EDDF \
+        --home-label "Yutian Pang" --home-url /software/
+
+Imagery, terrain and flight routes are fetched by the visitor's browser straight
+from their public sources. Aircraft positions and weather cannot be (those
+services send no CORS headers), so the page asks the visitor worker instead:
+`/tarmac/aircraft` and `/tarmac/metar` in `worker/visitor-worker.js`. Those two
+routes answer only requests coming from yutianpang.com, keep each answer for a
+few seconds, and do not touch the database.
+
+- After any change to the worker file, paste it into the worker and Deploy, as
+  for the contact form. Until the relay routes are deployed the demo still
+  opens, but plays the recorded traffic in `tarmac/data/replay/` and labels it
+  as recorded.
+- To check the relay, open the demo and look at the feed status in the top
+  right: `adsb.lol` means live through the relay, `recorded` means the relay
+  did not answer. From a terminal, request
+  `https://visits.yutianpang.com/tarmac/aircraft?icao=KAUS&lat=30.19&lon=-97.67`
+  with the header `Origin: https://yutianpang.com`; it should return JSON with
+  a `sources` list and an `ac` array.
+- Each open demo tab asks the relay once every 3 seconds, and stops while the
+  tab is hidden or after 20 minutes without input. Cloudflare's free plan allows
+  100,000 worker requests a day across the whole account, shared with the visit
+  beacon and the contact form: roughly 80 viewer-hours a day.
+- To add an airport, open it once in the local viewer (`python3 server.py` in
+  `~/research/tarmac`) so its data is cached, add its code to `--airports`, and
+  rebuild. `python3 tools/record.py ICAO` records its fallback traffic.

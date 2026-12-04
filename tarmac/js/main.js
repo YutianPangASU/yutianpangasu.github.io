@@ -1,0 +1,300 @@
+import * as THREE from 'three';
+import { CSS2DRenderer } from '../lib/CSS2DRenderer.js';
+import { Projection } from './geo.js';
+import { Terrain } from './terrain.js';
+import { buildAirport } from './airport.js';
+import { Traffic } from './traffic.js';
+import { Sky } from './sky.js';
+import { CameraRig } from './camera.js';
+import { AtcAudio } from './audio.js';
+import { createBackend } from './backend.js';
+import { renderWeather, initList, renderList, renderDetail, renderClock, renderFeed } from './ui.js';
+
+const PRESETS = [
+  ['KAUS', 'Austin-Bergstrom'], ['KSFO', 'San Francisco'], ['KJFK', 'New York JFK'], ['KLAX', 'Los Angeles'],
+  ['KORD', "Chicago O'Hare"], ['KATL', 'Atlanta'], ['KDFW', 'Dallas/Fort Worth'], ['KDEN', 'Denver'],
+  ['KSEA', 'Seattle-Tacoma'], ['KBOS', 'Boston'], ['KLAS', 'Las Vegas'], ['KPHX', 'Phoenix'], ['KMIA', 'Miami'],
+  ['KEWR', 'Newark'], ['KLGA', 'LaGuardia'], ['KIAH', 'Houston Intercontinental'], ['KDCA', 'Washington National'],
+  ['KSAN', 'San Diego'], ['PHNL', 'Honolulu'], ['CYYZ', 'Toronto Pearson'], ['EGLL', 'London Heathrow'],
+  ['EDDF', 'Frankfurt'], ['EDDM', 'Munich'], ['EHAM', 'Amsterdam Schiphol'], ['LFPG', 'Paris Charles de Gaulle'], ['RJTT', 'Tokyo Haneda'],
+  ['VHHH', 'Hong Kong'], ['YSSY', 'Sydney'],
+];
+
+const $ = id => document.getElementById(id);
+const loadingText = t => { $('loading-text').textContent = t; };
+
+function fail(msg) {
+  $('loading').classList.add('error');
+  loadingText(msg);
+}
+
+async function boot() {
+  const backend = await createBackend();
+  const presets = backend.airports ? PRESETS.filter(p => backend.airports.includes(p[0])) : PRESETS;
+  $('airport-list').innerHTML = presets.map(p => `<option value="${p[0]}">${p[1]}</option>`).join('');
+  if (backend.home) {
+    const a = $('home-link');
+    a.textContent = backend.home.label;
+    a.href = backend.home.url;
+    a.hidden = false;
+  }
+  $('airport-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = $('airport-input').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{3,4}$/.test(v)) return;
+    location.hash = v;
+    location.reload();
+  });
+  window.addEventListener('hashchange', () => location.reload());
+
+  let cfg = { defaultAirport: 'KAUS', audio: {} };
+  try { cfg = await backend.config(); } catch { /* defaults are fine */ }
+  let icao = (location.hash.slice(1) || localStorage.getItem('tarmac.airport') || cfg.defaultAirport || 'KAUS').toUpperCase();
+  // A remembered airport that this build does not carry should not strand the visitor.
+  if (backend.airports && !location.hash && !backend.airports.includes(icao)) icao = cfg.defaultAirport || 'KAUS';
+  $('airport-input').value = icao;
+
+  loadingText(`Looking up ${icao}…`);
+  let meta;
+  try { meta = await backend.airport(icao); } catch {
+    fail(backend.airports
+      ? `"${icao}" is not part of this online demo. Pick one of these in the box at the top: ${backend.airports.join(', ')}.`
+      : `Could not find airport "${icao}". Enter a four-letter ICAO code such as KAUS in the box at the top.`);
+    return;
+  }
+  localStorage.setItem('tarmac.airport', icao);
+  $('airport-name').textContent = `${meta.name}${meta.iata ? ` (${meta.iata})` : ''}`;
+  document.title = `${meta.iata || icao} live · Tarmac`;
+
+  // ------------------------------------------------------------ renderer
+  const canvas = $('gl');
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+  } catch {
+    fail('This browser could not start WebGL, which the 3D view needs.');
+    return;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const labelRenderer = new CSS2DRenderer({ element: $('labels') });
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 1, 2, 900000);
+  const resize = () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    labelRenderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ------------------------------------------------------------ world
+  const proj = new Projection(meta.lat, meta.lon);
+  const us = meta.country === 'US';
+  const terrain = new Terrain({ scene, proj, baseElev: meta.elev, imagery: backend.imagery(us), demUrl: backend.demUrl,
+    maxAnisotropy: renderer.capabilities.getMaxAnisotropy() });
+
+  loadingText('Loading terrain…');
+  await Promise.race([terrain.preloadDem(5600), new Promise(r => setTimeout(r, 12000))]);
+
+  const sky = new Sky({ scene, lat: meta.lat, lon: meta.lon, fieldElev: meta.elev });
+  const traffic = new Traffic({ scene, proj, terrain, icao, fieldElev: meta.elev, geoid: meta.geoid, backend });
+  const rig = new CameraRig({ camera, dom: canvas, terrain, traffic, fieldElev: meta.elev });
+  rig.setTower({ x: 150, z: 150, y: terrain.heightAt(150, 150) + 50 });
+  const audio = new AtcAudio({ icao, configured: (cfg.audio || {})[icao] });
+  let airport = null;
+
+  const state = { buildings: true, overlay: !us, clouds: true };
+  sky.onChange(s => {
+    terrain.setTint(s.ground);
+    traffic.setLighting(s.night, s.sunDir);
+    if (airport) airport.setLighting(s.night, s.ground);
+  });
+
+  // Buildings and airfield detail arrive after the first frame; the first request for an airport can take a minute.
+  let osmNote = 'Loading buildings from OpenStreetMap…';
+  $('tiles-status').textContent = osmNote;
+  async function loadOsm(attempt) {
+    let osm;
+    try { osm = await backend.osm(icao); } catch {
+      if (attempt < 6) { osmNote = 'OpenStreetMap is busy, retrying…'; setTimeout(() => loadOsm(attempt + 1), 15000); }
+      else osmNote = 'Buildings unavailable (OpenStreetMap did not answer).';
+      return;
+    }
+    airport = buildAirport(osm, terrain);
+    airport.buildings.visible = state.buildings;
+    airport.towerMesh.visible = state.buildings && rig.mode !== 'tower';
+    airport.overlay.visible = state.overlay;
+    airport.setLighting(sky.night, sky.ground);
+    scene.add(airport.group);
+    rig.setTower(airport.tower);
+    osmNote = '';
+  }
+  loadOsm(0);
+
+  async function refreshMetar() {
+    try {
+      const m = await backend.metar(icao);
+      renderWeather(m, icao);
+      if (m && m.rawOb) { sky.setWeather(m); traffic.setQnh(m.altim); }
+    } catch { /* keep the previous report */ }
+  }
+  renderWeather(null, icao);
+  refreshMetar();
+  setInterval(refreshMetar, 120000);
+
+  // ------------------------------------------------------------ UI wiring
+  const modeButtons = [...document.querySelectorAll('#mode-seg button')];
+  const syncMode = () => {
+    const has = !!traffic.selectedAc;
+    for (const b of modeButtons) {
+      b.classList.toggle('on', b.dataset.mode === rig.mode);
+      if (b.dataset.mode === 'follow' || b.dataset.mode === 'cockpit') b.disabled = !has;
+    }
+    document.body.dataset.mode = rig.mode;
+  };
+  let wasTower = false;
+  rig.onMode = mode => {
+    syncMode();
+    if (airport) airport.towerMesh.visible = state.buildings && mode !== 'tower';
+    if ((mode === 'tower') !== wasTower) {
+      wasTower = mode === 'tower';
+      audio.towerChanged(wasTower);
+      setToggle('audio', audio.shown);
+    }
+    renderDetail(traffic, rig);
+  };
+  modeButtons.forEach(b => b.addEventListener('click', () => rig.setMode(b.dataset.mode)));
+
+  document.querySelectorAll('#time-seg button').forEach(b => b.addEventListener('click', () => {
+    sky.setMode(b.dataset.time);
+    document.querySelectorAll('#time-seg button').forEach(x => x.classList.toggle('on', x === b));
+  }));
+
+  const toggles = {};
+  document.querySelectorAll('[data-toggle]').forEach(b => { toggles[b.dataset.toggle] = b; });
+  function setToggle(name, on) { toggles[name].classList.toggle('on', on); }
+  function applyToggle(name, on) {
+    setToggle(name, on);
+    if (name === 'labels') traffic.opts.labels = on ? 'near' : 'off';
+    else if (name === 'trails') traffic.opts.trails = on;
+    else if (name === 'enlarge') traffic.opts.enlarge = on;
+    else if (name === 'buildings') { state.buildings = on; if (airport) { airport.buildings.visible = on; airport.towerMesh.visible = on && rig.mode !== 'tower'; } }
+    else if (name === 'overlay') { state.overlay = on; if (airport) airport.overlay.visible = on; }
+    else if (name === 'clouds') { state.clouds = on; sky.clouds.visible = on; }
+    else if (name === 'audio') audio.show(on);
+  }
+  for (const [name, b] of Object.entries(toggles)) {
+    b.addEventListener('click', () => applyToggle(name, !b.classList.contains('on')));
+  }
+  setToggle('overlay', state.overlay);
+  audio.onHide = () => applyToggle('audio', false);
+
+  $('btn-home').addEventListener('click', () => rig.home());
+  $('btn-top').addEventListener('click', () => rig.top());
+  $('btn-credits').addEventListener('click', () => $('credits').showModal());
+  $('feed').addEventListener('click', () => $('credits').showModal());
+
+  initList(traffic, hex => {
+    traffic.select(hex);
+    const ac = traffic.selectedAc;
+    if (ac && rig.mode === 'orbit') {
+      // Bring the aircraft into view without taking over the camera.
+      const d = Math.max(400, Math.min(9000, camera.position.distanceTo(rig.controls.target)));
+      const dir = camera.position.clone().sub(rig.controls.target).normalize();
+      rig.flyTo(ac.pos.clone().addScaledVector(dir, d), ac.pos, 1.0);
+    } else if (ac && rig.mode === 'follow') rig.setMode('follow');
+    else if (ac && rig.mode === 'tower') { rig.look.tracking = true; }
+  });
+
+  $('detail').addEventListener('click', e => {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'close') { traffic.select(null); return; }
+    if (act === 'tower') { rig.setMode('tower'); rig.look.tracking = true; } else rig.setMode(rig.mode === act ? 'orbit' : act);
+  });
+
+  traffic.onSelect = () => {
+    if (!traffic.selectedAc && (rig.mode === 'follow' || rig.mode === 'cockpit')) rig.setMode('orbit');
+    else if (traffic.selectedAc && (rig.mode === 'follow' || rig.mode === 'cockpit')) rig.setMode(rig.mode);
+    if (traffic.selectedAc && rig.mode === 'tower') rig.look.tracking = true;
+    syncMode();
+    renderDetail(traffic, rig);
+  };
+  let listDirty = true;
+  traffic.onChange = () => { listDirty = true; };
+
+  // Click an aircraft to select it (a drag is a camera move, not a click).
+  let down = null;
+  canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+    const hit = traffic.pick(e.clientX, e.clientY, camera, canvas.getBoundingClientRect());
+    if (hit) traffic.select(hit.hex);
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.target.matches('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const flip = n => applyToggle(n, !toggles[n].classList.contains('on'));
+    if (k === 'escape') traffic.select(null);
+    else if (k === '1') rig.setMode('orbit');
+    else if (k === '2') rig.setMode('tower');
+    else if (k === '3') rig.setMode('follow');
+    else if (k === '4') rig.setMode('cockpit');
+    else if (k === 'h') rig.home();
+    else if (k === 'l') flip('labels');
+    else if (k === 't') flip('trails');
+    else if (k === 'b') flip('buildings');
+    else if (k === 'm') flip('overlay');
+    else if (k === 'c') flip('clouds');
+    else if (k === 'e') flip('enlarge');
+    else if (k === 'a') flip('audio');
+  });
+
+  // The hosted build shares one small relay between all visitors, so a tab nobody is using stops asking.
+  if (backend.hosted) {
+    let lastInput = Date.now();
+    for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) {
+      window.addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true });
+    }
+    traffic.shouldPoll = () => {
+      traffic.paused = document.hidden || Date.now() - lastInput > 20 * 60000;
+      return !traffic.paused;
+    };
+  }
+
+  // ------------------------------------------------------------ loop
+  traffic.start();
+  syncMode();
+  let last = performance.now(), slow = 0, frames = 0;
+  $('loading').classList.add('done');
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    traffic.update(dt, camera);
+    rig.update(dt);
+    terrain.update(camera);
+    sky.update(dt, camera);
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+    frames++;
+    if (now - slow > 500) {
+      slow = now;
+      renderClock();
+      renderFeed(traffic);
+      if (listDirty) { listDirty = false; renderList(traffic); }
+      renderDetail(traffic, rig);
+      $('tiles-status').textContent = osmNote || (terrain.pending > 0 ? `Loading imagery (${terrain.pending})` : '');
+    }
+  }
+  requestAnimationFrame(frame);
+
+  window.tarmac = { scene, camera, renderer, terrain, traffic, rig, sky, meta, get airport() { return airport; }, get frames() { return frames; } };
+}
+
+boot().catch(err => { console.error(err); fail(`Something went wrong while starting: ${err.message}`); });

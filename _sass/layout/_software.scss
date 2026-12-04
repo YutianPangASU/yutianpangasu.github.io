@@ -1,0 +1,72 @@
+/* ==========================================================================
+   SOFTWARE TAB
+   Product list on /software/ and /zh/software/ (_includes/software-list.html,
+   entries in _data/software.yml). Body text color and size throughout.
+   ========================================================================== */
+
+.software-list {
+  margin: 1.5em 0 0;
+}
+
+.software-item {
+  margin: 0 0 2em;
+  padding: 0 0 1.5em;
+  border-bottom: 1px solid var(--global-border-color);
+}
+
+.software-item__title {
+  margin: 0 0 0.25em;
+  font-size: $type-size-4;
+  line-height: 1.3;
+
+  a {
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+}
+
+.software-item__tagline {
+  margin: 0 0 0.75em;
+  font-style: italic;
+}
+
+/* Chinese type has no true italic; the slanted fallback reads poorly. */
+html[data-lang="zh"] .software-item__tagline {
+  font-style: normal;
+}
+
+.software-item__shot {
+  display: block;
+  margin: 0 0 1em;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--global-border-color);
+    border-radius: $border-radius;
+  }
+}
+
+.software-item__summary {
+  margin: 0 0 0.5em;
+}
+
+.software-item__points {
+  margin: 0 0 1em;
+}
+
+.software-item__actions {
+  margin: 0 0 0.75em;
+}
+
+.software-item__note {
+  margin: 0;
+}
+
+.software-item__actions .btn {
+  text-decoration: none;
+}

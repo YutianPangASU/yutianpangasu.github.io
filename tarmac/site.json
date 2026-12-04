@@ -1,0 +1,45 @@
+{
+ "defaultAirport": "KAUS",
+ "airports": [
+  "KAUS",
+  "KSFO",
+  "KLAX",
+  "KJFK",
+  "KORD",
+  "KATL",
+  "KDFW",
+  "KDEN",
+  "KSEA",
+  "KBOS",
+  "KPHX",
+  "KLAS",
+  "EGLL",
+  "EHAM",
+  "LFPG",
+  "EDDF"
+ ],
+ "relay": "https://visits.yutianpang.com/tarmac",
+ "recordings": [
+  "KAUS",
+  "KSFO",
+  "KLAX",
+  "KJFK",
+  "KORD",
+  "KATL",
+  "KDFW",
+  "KDEN",
+  "KSEA",
+  "KBOS",
+  "KPHX",
+  "KLAS",
+  "EGLL",
+  "EHAM",
+  "LFPG",
+  "EDDF"
+ ],
+ "audio": {},
+ "home": {
+  "label": "Yutian Pang",
+  "url": "/software/"
+ }
+}

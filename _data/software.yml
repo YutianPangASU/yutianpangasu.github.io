@@ -1,0 +1,40 @@
+# Products on the Software tab (/software/ and /zh/software/), rendered by
+# _includes/software-list.html in the order listed here.
+#
+#   id          anchor on the page, e.g. /software/#tarmac
+#   title       product name (title_zh optional)
+#   tagline     one line under the name
+#   image       screenshot under /images/software/
+#   image_alt   what the screenshot shows
+#   summary     one or two sentences
+#   points      bullet list
+#   url         where the button goes (site path or full address)
+#   button      button text
+#   note        closing line (optional)
+#
+# Every text field takes a _zh twin; a missing one falls back to English.
+
+- id: tarmac
+  title: "Tarmac"
+  tagline: "Live air traffic over a 3D airport, in your browser"
+  tagline_zh: "在浏览器里看三维机场的实时航班"
+  image: /images/software/tarmac.jpg
+  image_alt: "Tarmac showing aircraft on approach and on the ground at an airport, with traffic and weather panels"
+  image_alt_zh: "Tarmac 界面：机场上空进近和地面滑行的飞机，以及航班和天气面板"
+  summary: "Tarmac shows the aircraft arriving at, departing from and taxiing around an airport as they move, in a 3D scene built entirely from open data."
+  summary_zh: "Tarmac 在完全由开放数据搭建的三维机场场景中，实时显示正在进近、离场和滑行的飞机。"
+  points:
+    - "Aircraft positions come from volunteer ADS-B receivers and are smoothed between reports, so every flight moves continuously."
+    - "The airfield is built from aerial imagery, terrain elevation, and the buildings, runways and taxiways in OpenStreetMap."
+    - "Sunlight, haze and cloud layers follow the local time and the latest weather report."
+    - "You can watch from above, from the control tower, from behind an aircraft or from its cockpit."
+  points_zh:
+    - "飞机位置来自志愿者架设的 ADS-B 接收机，并在两次报告之间做平滑处理，所以每架飞机的运动都是连续的。"
+    - "机场场景由航拍影像、地形高程以及 OpenStreetMap 中的建筑、跑道和滑行道生成。"
+    - "光照、能见度和云层随当地时间和最新的气象报文变化。"
+    - "可以从空中、塔台、飞机后方或驾驶舱四种视角观看。"
+  url: /tarmac/
+  button: "Open the live demo"
+  button_zh: "打开实时演示"
+  note: "The demo covers major airports in the United States and Europe and works best on a computer. When the live feed cannot be reached it plays a short recording and says so. It is for interest only, not for navigation."
+  note_zh: "演示包含美国和欧洲的主要机场，界面为英文，建议在电脑上打开。实时数据无法连接时会播放一段录制的航班并注明。在中国大陆访问时，部分影像和数据可能加载较慢。内容仅供浏览，不可用于导航。"

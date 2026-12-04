@@ -1,0 +1,500 @@
+// Live traffic: polls the merged ADS-B feed and turns sparse position reports into smooth motion.
+import * as THREE from 'three';
+import { CSS2DObject } from '../lib/CSS2DRenderer.js';
+import { createAircraftObject, airlineOf } from './aircraft.js';
+import { glow } from './airport.js';
+import { DEG, FT, KT, NM, clamp, lerp, angleDiff, lerpAngle } from './geo.js';
+
+const DELAY_MS = 3500;        // render this far behind real time so we interpolate, not guess
+const DROP_AFTER_MS = 50000;
+const TRAIL_POINTS = 420;
+const TRAIL_STEP_S = 0.8;
+
+const trailMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
+const trailSelMat = new THREE.LineBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.95, depthWrite: false });
+
+function shadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.filter = 'blur(3px)';
+  g.fillStyle = '#000';
+  g.beginPath(); g.ellipse(64, 64, 7, 56, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(64, 44); g.lineTo(122, 78); g.lineTo(122, 86); g.lineTo(64, 72); g.lineTo(6, 86); g.lineTo(6, 78); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(64, 104); g.lineTo(86, 118); g.lineTo(86, 122); g.lineTo(64, 116); g.lineTo(42, 122); g.lineTo(42, 118); g.closePath(); g.fill();
+  return new THREE.CanvasTexture(c);
+}
+
+export class Traffic {
+  constructor({ scene, proj, terrain, icao, fieldElev, geoid, backend }) {
+    this.scene = scene;
+    this.backend = backend;
+    this.shouldPoll = () => true;      // the page can pause polling, e.g. while nobody is watching
+    this.proj = proj;
+    this.terrain = terrain;
+    this.icao = icao;
+    this.fieldElev = fieldElev;
+    this.map = new Map();
+    this.group = new THREE.Group();
+    this.group.name = 'traffic';
+    scene.add(this.group);
+    this.offsets = [];
+    this.clockOffset = 0;
+    this.qnh = 1013.25;
+    this.altBias = 0;
+    this.biasSamples = [];
+    this.geoid = geoid ?? null;
+    this.selected = null;
+    this.night = 0;
+    this.sunDir = new THREE.Vector3(0.3, 0.8, 0.2);
+    this.opts = { labels: 'near', trails: true, enlarge: true };
+    this.status = { sources: [], count: 0, ok: false, age: Infinity };
+    this.lastOk = 0;
+    this.routes = new Map();
+    this.routeQueue = [];
+    this.routeBusy = 0;
+    this.shadowGeom = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.shadowTex = shadowTexture();
+    this.navMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: glow(), vertexColors: true,
+      transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    this.strobeMat = this.navMat.clone();
+    this.strobeMat.size = 6;
+    this.onChange = () => {};
+    this.tmp = new THREE.Vector3();
+  }
+
+  start() {
+    const tick = async () => {
+      const ms = this.backend.pollMs;
+      if (!this.shouldPoll()) { this.timer = setTimeout(tick, 1000); return; }
+      try { await this.poll(); } catch { /* keep the last picture and try again */ }
+      this.timer = setTimeout(tick, document.hidden ? ms * 4 : ms);
+    };
+    tick();
+  }
+
+  async poll() {
+    this.ingest(await this.backend.aircraft(this.icao));
+  }
+
+  renderTime() { return Date.now() + this.clockOffset - DELAY_MS; }
+
+  ingest(p) {
+    const now = Date.now();
+    if (p.reset) {                      // the source changed (live feed <-> recording): start clean
+      for (const hex of [...this.map.keys()]) this.remove(hex);
+      this.offsets.length = 0;
+    }
+    this.offsets.push(p.now - now);
+    if (this.offsets.length > 20) this.offsets.shift();
+    this.clockOffset = Math.max(...this.offsets);
+    for (const a of p.ac) this.upsert(a, now);
+    for (const [hex, ac] of this.map) if (now - ac.heard > DROP_AFTER_MS) this.remove(hex);
+    this.status = { sources: p.sources || [], count: this.map.size, ok: (p.sources || []).length > 0, detail: p.status, recorded: p.recorded || null };
+    if (this.status.ok) this.lastOk = now;
+    this.classifyAll();
+    this.onChange();
+  }
+
+  setQnh(hpa) { if (hpa > 850 && hpa < 1100) this.qnh = hpa; }
+
+  // ------------------------------------------------------------ samples
+
+  upsert(a, now) {
+    let ac = this.map.get(a.hex);
+    if (!ac) ac = this.create(a);
+    ac.heard = now;
+    const prev = ac.samples[ac.samples.length - 1];
+    Object.assign(ac.info, a);
+    if (prev && a.tp <= prev.t + 80) return;
+
+    const x = this.proj.x(a.lon), z = this.proj.z(a.lat);
+    const g = this.terrain.heightAt(x, z);
+    const gnd = a.alt_baro === 'ground';
+    // Height above sea level. GPS height (corrected for the geoid) is preferred; pressure altitude
+    // corrected with the METAR altimeter setting fills the gaps, shifted to agree with GPS.
+    const baro = typeof a.alt_baro === 'number' ? (a.alt_baro + (this.qnh - 1013.25) * 27.3) * FT : null;
+    const geom = this.geoid != null && typeof a.alt_geom === 'number' ? a.alt_geom * FT - this.geoid : null;
+    let alt;
+    if (gnd) alt = g;
+    else if (geom != null) {
+      alt = geom;
+      if (baro != null) ac.geomOff = ac.geomOff == null ? geom - baro : ac.geomOff + (geom - baro - ac.geomOff) * 0.2;
+    } else if (baro != null) alt = baro + (ac.geomOff || 0);
+    else if (typeof a.alt_geom === 'number') alt = a.alt_geom * FT;
+    else alt = prev ? prev.alt : g;
+    const gs = (a.gs || 0) * KT;
+    let trk = a.track != null ? a.track * DEG : a.true_heading != null ? a.true_heading * DEG : prev ? prev.trk : 0;
+    if (gnd && gs < 1 && prev) trk = prev.trk;
+    let hdg = trk;
+    if (gnd) hdg = a.true_heading != null ? a.true_heading * DEG : (gs > 1.5 || !prev ? trk : prev.hdg);
+    const rate = a.baro_rate != null ? a.baro_rate : a.geom_rate != null ? a.geom_rate : 0;
+    const s = { t: a.tp, x, z, alt, g, gnd, gs, trk, hdg, vs: gnd ? 0 : rate * FT / 60,
+      vx: gs * Math.sin(trk), vz: -gs * Math.cos(trk) };
+
+    if (prev) {
+      const dt = (s.t - prev.t) / 1000;
+      const jump = Math.hypot(s.x - prev.x, s.z - prev.z);
+      if (dt < 30 && jump / Math.max(dt, 0.2) > 700) return;       // position glitch
+      if (prev.gnd !== s.gnd && dt < 8) {
+        // Wheels leave or meet the runway here, so the airborne report should read about ground level.
+        const air = s.gnd ? prev : s;
+        const err = air.alt - air.g - 4;
+        if (Math.abs(err) < 60) {
+          this.biasSamples.push(err);
+          if (this.biasSamples.length > 9) this.biasSamples.shift();
+          const sorted = this.biasSamples.slice().sort((p, q) => p - q);
+          this.altBias = clamp(sorted[sorted.length >> 1], -15, 15);
+        }
+      }
+    }
+
+    // Keep what is on screen continuous when a late report changes the predicted path.
+    const T = this.renderTime();
+    const before = ac.shown ? this.evaluate(ac, T, this.tmpA) : null;
+    ac.samples.push(s);
+    while (ac.samples.length > 3 && ac.samples[1].t < T - 5000) ac.samples.shift();
+    if (before) {
+      const bx = before.x, bz = before.z, ba = before.alt;
+      const after = this.evaluate(ac, T, this.tmpA);
+      ac.ox += bx - after.x; ac.oz += bz - after.z; ac.oa += ba - after.alt;
+      if (Math.hypot(ac.ox, ac.oz) > 400) { ac.ox = ac.oz = ac.oa = 0; }
+    }
+  }
+
+  effAlt(s) {
+    if (s.gnd) return s.g;
+    const agl = s.alt - s.g;
+    const w = clamp(1 - (agl - 600) / 900, 0, 1);
+    return s.alt - this.altBias * w;
+  }
+
+  tmpA = { x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0, turn: 0, gnd: 0 };
+
+  evaluate(ac, T, out) {
+    const s = ac.samples;
+    let i = s.length - 1;
+    while (i > 0 && s[i].t > T) i--;
+    const a = s[i];
+    if (i < s.length - 1 && T >= a.t) {
+      const b = s[i + 1];
+      const dt = (b.t - a.t) / 1000;
+      const u = (T - a.t) / (b.t - a.t);
+      if (dt > 20 || a.gs < 5 || b.gs < 5) {
+        out.x = lerp(a.x, b.x, u); out.z = lerp(a.z, b.z, u);
+      } else {
+        const u2 = u * u, u3 = u2 * u;
+        const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+        out.x = h00 * a.x + h10 * dt * a.vx + h01 * b.x + h11 * dt * b.vx;
+        out.z = h00 * a.z + h10 * dt * a.vz + h01 * b.z + h11 * dt * b.vz;
+      }
+      out.alt = lerp(this.effAlt(a), this.effAlt(b), u);
+      out.hdg = lerpAngle(a.hdg, b.hdg, u);
+      out.gs = lerp(a.gs, b.gs, u);
+      out.vs = lerp(a.vs, b.vs, u);
+      out.turn = a.gnd || b.gnd || dt > 12 ? 0 : angleDiff(a.trk, b.trk) / dt;
+      out.gnd = lerp(a.gnd ? 1 : 0, b.gnd ? 1 : 0, u);
+    } else {
+      // Past the newest report: coast along the last known velocity for a few seconds.
+      let te = clamp((T - a.t) / 1000, 0, a.gnd ? 3 : 9);
+      if (a.gs < 1) te = 0;
+      out.x = a.x + a.vx * te; out.z = a.z + a.vz * te;
+      out.alt = this.effAlt(a) + (a.gnd ? 0 : a.vs * Math.min(te, 5));
+      out.hdg = a.hdg; out.gs = a.gs; out.vs = a.vs; out.turn = 0; out.gnd = a.gnd ? 1 : 0;
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ objects
+
+  create(a) {
+    const built = createAircraftObject(a);
+    const el = document.createElement('div');
+    el.className = 'ac-label';
+    el.innerHTML = '<b></b><span></span>';
+    el.addEventListener('pointerdown', e => { e.stopPropagation(); this.select(a.hex); });
+    const label = new CSS2DObject(el);
+    label.center.set(0.5, 1.25);
+
+    const trailGeom = new THREE.BufferGeometry();
+    trailGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 3), 3));
+    trailGeom.setDrawRange(0, 0);
+    const trail = new THREE.Line(trailGeom, trailMat);
+    trail.frustumCulled = false;
+    trail.renderOrder = 3;
+
+    const shadow = new THREE.Mesh(this.shadowGeom, new THREE.MeshBasicMaterial({
+      map: this.shadowTex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+    shadow.renderOrder = 1.5;
+
+    const m = built.model;
+    const navGeom = new THREE.BufferGeometry();
+    const np = [], nc = [];
+    for (const l of m.lights) { np.push(l[0], l[1], l[2]); nc.push(l[3], l[4], l[5]); }
+    navGeom.setAttribute('position', new THREE.Float32BufferAttribute(np, 3));
+    navGeom.setAttribute('color', new THREE.Float32BufferAttribute(nc, 3));
+    const nav = new THREE.Points(navGeom, this.navMat);
+    const sGeom = new THREE.BufferGeometry();
+    const sp = [], sc = [];
+    for (const l of (m.strobes || [])) { sp.push(l[0], l[1], l[2]); sc.push(1, 1, 1); }
+    if (m.beacon) { sp.push(m.beacon[0], m.beacon[1], m.beacon[2]); sc.push(1, 0.15, 0.1); }
+    sGeom.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    sGeom.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+    const strobe = new THREE.Points(sGeom, this.strobeMat);
+    nav.renderOrder = strobe.renderOrder = 5;
+    nav.frustumCulled = strobe.frustumCulled = false;
+    built.group.add(nav, strobe);
+
+    built.group.visible = false;
+    label.visible = false;
+    this.group.add(built.group, trail, shadow, label);
+    const ac = {
+      hex: a.hex, info: {}, samples: [], obj: built.group, model: m, livery: built.livery, gear: built.gear,
+      label, el, trail, shadow, nav, strobe, heard: 0, shown: false,
+      pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, agl: 0, gs: 0, vs: 0, gnd: false, scale: 1,
+      ox: 0, oz: 0, oa: 0, trailN: 0, trailT: 0, labelT: 0, phase: 'other', distNm: 0, parkedSince: 0,
+    };
+    this.map.set(a.hex, ac);
+    return ac;
+  }
+
+  remove(hex) {
+    const ac = this.map.get(hex);
+    if (!ac) return;
+    this.group.remove(ac.obj, ac.trail, ac.shadow, ac.label);
+    ac.trail.geometry.dispose();
+    ac.shadow.material.dispose();
+    ac.nav.geometry.dispose();
+    ac.strobe.geometry.dispose();
+    ac.el.remove();
+    this.map.delete(hex);
+    if (this.selected === hex) this.select(null);
+  }
+
+  select(hex) {
+    if (this.selected === hex) return;
+    const old = this.map.get(this.selected);
+    if (old) { old.trail.material = trailMat; old.el.classList.remove('sel'); }
+    this.selected = hex && this.map.has(hex) ? hex : null;
+    const ac = this.map.get(this.selected);
+    if (ac) {
+      ac.trail.material = trailSelMat;
+      ac.el.classList.add('sel');
+      this.wantRoute(ac, true);
+    }
+    this.onSelect?.(ac || null);
+    this.onChange();
+  }
+
+  get selectedAc() { return this.map.get(this.selected) || null; }
+
+  // ------------------------------------------------------------ per frame
+
+  update(dt, camera) {
+    const T = this.renderTime();
+    const nowS = performance.now() / 1000;
+    const camPos = camera.position;
+    const o = this.opts;
+    const decay = Math.exp(-dt / 0.9);
+    // Anti-collision strobes: a double flash once a second, beacon in between.
+    const ph = nowS % 1.1;
+    this.strobeMat.opacity = (ph < 0.05 || (ph > 0.14 && ph < 0.19)) ? 1 : 0;
+    this.navMat.opacity = 0.35 + 0.65 * this.night;
+    const lightsOn = this.night > 0.03;
+
+    for (const ac of this.map.values()) {
+      const s = ac.samples;
+      if (!s.length || T < s[0].t) { ac.obj.visible = false; ac.label.visible = false; ac.shadow.visible = false; continue; }
+      const e = this.evaluate(ac, T, this.tmpA);
+      ac.ox *= decay; ac.oz *= decay; ac.oa *= decay;
+      const x = e.x + ac.ox, z = e.z + ac.oz;
+      const terr = this.terrain.heightAt(x, z);
+      const wheels = Math.max(e.alt + ac.oa, terr);
+      ac.agl = wheels - terr;
+      ac.gnd = e.gnd > 0.5 || ac.agl < 0.5;
+      ac.gs = e.gs; ac.vs = e.vs;
+
+      const d = camPos.distanceTo(ac.pos);
+      let scale = 1;
+      if (o.enlarge) scale = ac.agl > 15 ? clamp(d / 2500, 1, 32) : clamp(d / 7000, 1, 5);
+      ac.scale = scale;
+      const y = wheels + ac.model.groundOffset * scale;
+
+      if (!ac.shown) { ac.hdg = e.hdg; ac.shown = true; }
+      const k = 1 - Math.exp(-dt / 0.35);
+      ac.hdg += angleDiff(ac.hdg, e.hdg) * k;
+      const airborne = ac.agl > 2;
+      const bankT = airborne ? clamp(Math.atan(e.gs * e.turn / 9.81), -0.6, 0.6) : 0;
+      const pitchT = airborne ? clamp(Math.atan2(e.vs, Math.max(e.gs, 25)) + (e.gs < 100 ? 0.055 : 0.025), -0.35, 0.4) : 0;
+      const k2 = 1 - Math.exp(-dt / 0.9);
+      ac.bank += (bankT - ac.bank) * k2;
+      ac.pitch += (pitchT - ac.pitch) * k2;
+
+      ac.pos.set(x, y, z);
+      ac.obj.position.copy(ac.pos);
+      ac.obj.rotation.set(ac.pitch, -ac.hdg, -ac.bank, 'YXZ');
+      ac.obj.scale.setScalar(scale);
+      ac.obj.visible = !(this.hideHex === ac.hex);
+      if (ac.gear) ac.gear.visible = ac.agl < 500;
+      ac.nav.visible = ac.strobe.visible = lightsOn || airborne;
+
+      // Shadow on the ground, pushed away from the sun.
+      const sd = this.sunDir;
+      const sop = (1 - this.night) * clamp(1 - ac.agl / 500, 0, 1) * 0.5 * (sd.y > 0.05 ? 1 : 0);
+      ac.shadow.visible = sop > 0.01;
+      if (ac.shadow.visible) {
+        const push = ac.agl / Math.max(sd.y, 0.15);
+        const sx = x - sd.x * push, sz = z - sd.z * push;
+        ac.shadow.position.set(sx, this.terrain.heightAt(sx, sz) + 0.15, sz);
+        ac.shadow.rotation.y = -ac.hdg;
+        ac.shadow.scale.set(ac.model.span * scale, 1, ac.model.len * scale * 1.05);
+        ac.shadow.material.opacity = sop;
+      }
+
+      // Trail
+      if (nowS - ac.trailT > TRAIL_STEP_S) {
+        const arr = ac.trail.geometry.attributes.position.array;
+        const n = ac.trailN;
+        const lx = n ? arr[(n - 1) * 3] : Infinity, lz = n ? arr[(n - 1) * 3 + 2] : Infinity;
+        if (!n || Math.hypot(x - lx, z - lz) > 4) {
+          if (n === TRAIL_POINTS) { arr.copyWithin(0, 3); ac.trailN--; }
+          arr.set([x, wheels + 0.6, z], ac.trailN * 3);
+          ac.trailN++;
+          ac.trail.geometry.attributes.position.needsUpdate = true;
+          ac.trail.geometry.setDrawRange(0, ac.trailN);
+        }
+        ac.trailT = nowS;
+      }
+      ac.trail.visible = (o.trails || ac.hex === this.selected) && this.hideHex !== ac.hex;
+
+      // Label
+      const sel = ac.hex === this.selected;
+      const parked = ac.gnd && e.gs < 1.5;
+      let show = o.labels !== 'off' || sel;
+      if (show && !sel) {
+        if (parked && d > 2500) show = false;
+        else if (o.labels === 'near' && ac.distNm > 45) show = false;
+        else if (d > 160000) show = false;
+      }
+      if (this.hideHex === ac.hex) show = false;
+      ac.label.visible = show;
+      if (show) {
+        ac.label.position.set(x, y + (ac.model.span * 0.2 + 2) * scale, z);
+        if (nowS - ac.labelT > 1) { this.paintLabel(ac); ac.labelT = nowS + Math.random() * 0.3; }
+      }
+    }
+  }
+
+  paintLabel(ac) {
+    const i = ac.info;
+    const name = i.flight || i.r || ac.hex.toUpperCase();
+    let alt;
+    if (ac.gnd) alt = 'GND';
+    else {
+      const ft = (ac.pos.y - ac.model.groundOffset * ac.scale) / FT;
+      alt = ft >= 18000 ? `FL${Math.round(ft / 100)}` : `${(Math.round(ft / 100) * 100).toLocaleString('en-US')}`;
+    }
+    const arrow = ac.vs > 1.5 ? ' ↑' : ac.vs < -1.5 ? ' ↓' : '';
+    const b = ac.el.firstChild, s = ac.el.lastChild;
+    if (b.textContent !== name) b.textContent = name;
+    const txt = `${i.t || ''} ${alt}${arrow}`.trim();
+    if (s.textContent !== txt) s.textContent = txt;
+    ac.el.dataset.phase = ac.phase;
+  }
+
+  setLighting(night, sunDir) {
+    this.night = night;
+    this.sunDir.copy(sunDir);
+  }
+
+  // Nearest aircraft to a screen point, or null.
+  pick(clientX, clientY, camera, rect) {
+    let best = null, bestD = 30;
+    for (const ac of this.map.values()) {
+      if (!ac.obj.visible) continue;
+      this.tmp.copy(ac.pos).project(camera);
+      if (this.tmp.z > 1 || this.tmp.z < -1) continue;
+      const sx = rect.left + (this.tmp.x + 1) / 2 * rect.width;
+      const sy = rect.top + (1 - this.tmp.y) / 2 * rect.height;
+      const d = Math.hypot(sx - clientX, sy - clientY);
+      if (d < bestD) { bestD = d; best = ac; }
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------ flight phase and routes
+
+  classifyAll() {
+    const now = Date.now();
+    for (const ac of this.map.values()) {
+      const s = ac.samples[ac.samples.length - 1];
+      if (!s) continue;
+      const dist = Math.hypot(s.x, s.z);
+      ac.distNm = dist / NM;
+      const aglFt = (s.alt - this.fieldElev) / FT;
+      const toward = dist > 1 ? (-s.x * Math.sin(s.trk) + s.z * Math.cos(s.trk)) / dist : 0;   // +1 = flying at the field
+      const vsFpm = s.vs / FT * 60;
+      const route = this.routes.get(ac.info.flight);
+      const here = route && route.airports ? route.airports.findIndex(a => a.icao === this.icao) : -1;
+      let phase = ac.phase;
+      if (s.gnd) {
+        phase = ac.distNm < 4 ? 'ground' : 'other';
+        if (s.gs < 1) { if (!ac.parkedSince) ac.parkedSince = now; } else ac.parkedSince = 0;
+      } else if (ac.phase === 'ground') {
+        phase = 'departure';
+      } else if (ac.phase === 'arrival' && !(route && route.airports && route.airports.length > 1 && here < 0)) {
+        if (ac.distNm > 55 || (toward < -0.5 && vsFpm > 500 && ac.distNm > 6)) phase = 'other';
+      } else if (ac.phase === 'departure') {
+        if (ac.distNm > 58 || aglFt > 24000) phase = 'other';
+      } else {
+        const known = !!(route && route.airports && route.airports.length > 1);
+        const dest = here > 0, orig = known && here === 0;
+        const airline = !!airlineOf(ac.info.flight);
+        phase = 'other';
+        if (known && here < 0) phase = 'other';                  // scheduled between two other airports
+        else if (dest) { if (ac.distNm < 55 && aglFt < 20000 && toward > 0.3) phase = 'arrival'; }
+        else if (orig) { if (ac.distNm < 45 && aglFt < 24000 && toward < 0.2) phase = 'departure'; }
+        else if (airline) {
+          if (ac.distNm < 35 && aglFt < 12000 && toward > 0.7 && vsFpm < -200) phase = 'arrival';
+          else if (ac.distNm < 18 && aglFt < 12000 && toward < -0.5 && vsFpm > 500) phase = 'departure';
+        } else if (ac.distNm < 9 && aglFt < 3500 && toward > 0.8 && vsFpm < -100) phase = 'arrival';
+        else if (ac.distNm < 5 && aglFt < 3000 && toward < -0.6 && vsFpm > 300) phase = 'departure';
+      }
+      ac.phase = phase;
+      if (ac.distNm < 60 && airlineOf(ac.info.flight)) this.wantRoute(ac, false);
+    }
+  }
+
+  wantRoute(ac, urgent) {
+    const cs = ac.info.flight;
+    if (!cs || !/^[A-Z0-9]{3,8}$/.test(cs) || this.routes.has(cs)) return;
+    this.routes.set(cs, null);
+    if (urgent) this.routeQueue.unshift(cs); else this.routeQueue.push(cs);
+    this.pumpRoutes();
+  }
+
+  async pumpRoutes() {
+    while (this.routeBusy < 2 && this.routeQueue.length) {
+      const cs = this.routeQueue.shift();
+      this.routeBusy++;
+      this.backend.route(cs).then(d => {
+        if (d) { this.routes.set(cs, d); this.onChange(); }
+      }).catch(() => {}).finally(() => { this.routeBusy--; this.pumpRoutes(); });
+    }
+  }
+
+  // "DFW → AUS" style summary plus the far end relative to this airport.
+  routeText(ac) {
+    const r = this.routes.get(ac.info.flight);
+    if (!r || !r.airports || r.airports.length < 2) return null;
+    const codes = r.airports.map(a => a.iata || a.icao);
+    const here = r.airports.findIndex(a => a.icao === this.icao);
+    let other = null;
+    if (here >= 0) {
+      if (ac.phase === 'arrival' || (ac.phase === 'ground' && here === r.airports.length - 1)) other = r.airports[Math.max(0, here - 1)];
+      else other = r.airports[Math.min(r.airports.length - 1, here + 1)];
+      if (other === r.airports[here]) other = r.airports[here === 0 ? 1 : here - 1];
+    }
+    return { text: codes.join(' → '), airports: r.airports, other, here };
+  }
+}
