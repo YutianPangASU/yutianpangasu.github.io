@@ -49,6 +49,11 @@
   "KLAS"
  ],
  "audio": {},
+ "swim": [
+  "KDFW",
+  "KSFO",
+  "KLAX"
+ ],
  "home": {
   "label": "Yutian Pang",
   "url": "/software/"

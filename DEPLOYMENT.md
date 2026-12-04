@@ -226,12 +226,25 @@ repository in `~/research/tarmac`; rebuild the folder from there:
         --airports KAUS,KSFO,KLAX,KJFK,KORD,KATL,KDFW,KDEN,KSEA,KBOS,KPHX,KLAS,EGLL,EHAM,LFPG,EDDF \
         --home-label "Yutian Pang" --home-url /software/
 
+Add `--swim KDFW,KSFO,KLAX` (the airports the FAA SWIM subscription covers) so
+the airport list groups them, and use
+`--relay https://tarmac-api.yutianpang.com/api` (see below).
+
 Imagery, terrain and flight routes are fetched by the visitor's browser straight
-from their public sources. Aircraft positions and weather cannot be (those
-services send no CORS headers), so the page asks the visitor worker instead:
-`/tarmac/aircraft` and `/tarmac/metar` in `worker/visitor-worker.js`. Those two
-routes answer only requests coming from yutianpang.com, keep each answer for a
-few seconds, and do not touch the database.
+from their public sources. Aircraft positions and weather cannot be: those
+services send no CORS headers, and they refuse Cloudflare Workers (adsb.lol
+answers 429 and adsb.fi 403, checked 2026-12-04 with `/tarmac/diag`). So since
+2026-12-04 the page reads them from the Tarmac server running on the
+workstation, published as `https://tarmac-api.yutianpang.com` through a
+Cloudflare Tunnel named `tarmac` (CNAME created by `cloudflared tunnel route
+dns`). Only `/api/aircraft` and `/api/metar` are exposed. The same machine runs
+the FAA SWIM consumer. Start, stop and move it with
+`~/research/tarmac/deploy/run-backend.sh`; `~/research/tarmac/deploy/README.md`
+covers the setup and how to move it to a cloud VM. When that backend is down the
+demo plays recorded traffic.
+
+The worker still has `/tarmac/aircraft`, `/tarmac/metar` and `/tarmac/diag`
+routes from the first attempt. They are unused and can be deleted.
 
 - After any change to the worker file, paste it into the worker and Deploy, as
   for the contact form. Until the relay routes are deployed the demo still

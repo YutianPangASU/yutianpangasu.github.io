@@ -30,8 +30,21 @@ function fail(msg) {
 
 async function boot() {
   const backend = await createBackend();
+  let cfg = { defaultAirport: 'KAUS', audio: {} };
+  try { cfg = await backend.config(); } catch { /* defaults are fine */ }
   const presets = backend.airports ? PRESETS.filter(p => backend.airports.includes(p[0])) : PRESETS;
-  $('airport-list').innerHTML = presets.map(p => `<option value="${p[0]}">${p[1]}</option>`).join('');
+  // Airports with the FAA's own surface radar and terminal tracks (SWIM) are listed first: they
+  // show aircraft on the ground that volunteer receivers miss.
+  const swim = new Set(cfg.swim || []);
+  const option = p => `<option value="${p[0]}">${p[0]} · ${p[1]}</option>`;
+  const withSwim = presets.filter(p => swim.has(p[0])), others = presets.filter(p => !swim.has(p[0]));
+  $('airport-select').innerHTML = (withSwim.length
+    ? `<optgroup label="With FAA surface radar (SWIM)">${withSwim.map(option).join('')}</optgroup><optgroup label="Volunteer ADS-B feeds">${others.map(option).join('')}</optgroup>`
+    : presets.map(option).join(''));
+  $('airport-select').addEventListener('change', e => { location.hash = e.target.value; location.reload(); });
+  $('airport-list').innerHTML = presets.map(p => `<option value="${p[0]}">${p[1]}${swim.has(p[0]) ? ' · FAA SWIM' : ''}</option>`).join('');
+  // The hosted copy offers a fixed list; the local viewer also takes any ICAO code typed in.
+  if (backend.airports) { $('airport-input').hidden = true; $('airport-form').querySelector('button').hidden = true; }
   if (backend.home) {
     const a = $('home-link');
     a.textContent = backend.home.label;
@@ -47,12 +60,12 @@ async function boot() {
   });
   window.addEventListener('hashchange', () => location.reload());
 
-  let cfg = { defaultAirport: 'KAUS', audio: {} };
-  try { cfg = await backend.config(); } catch { /* defaults are fine */ }
   let icao = (location.hash.slice(1) || localStorage.getItem('tarmac.airport') || cfg.defaultAirport || 'KAUS').toUpperCase();
   // A remembered airport that this build does not carry should not strand the visitor.
   if (backend.airports && !location.hash && !backend.airports.includes(icao)) icao = cfg.defaultAirport || 'KAUS';
   $('airport-input').value = icao;
+  if ([...$('airport-select').options].some(o => o.value === icao)) $('airport-select').value = icao;
+  else $('airport-select').insertAdjacentHTML('afterbegin', `<option value="${icao}" selected>${icao}</option>`);
 
   loadingText(`Looking up ${icao}…`);
   let meta;
@@ -64,6 +77,7 @@ async function boot() {
   }
   localStorage.setItem('tarmac.airport', icao);
   $('airport-name').textContent = `${meta.name}${meta.iata ? ` (${meta.iata})` : ''}`;
+  if (swim.has(icao)) $('airport-name').insertAdjacentHTML('beforeend', '<span class="chip" title="Surface radar and terminal tracks from the FAA SWIM feed">FAA SWIM</span>');
   document.title = `${meta.iata || icao} live · Tarmac`;
 
   // ------------------------------------------------------------ renderer

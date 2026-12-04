@@ -200,7 +200,7 @@ function hostedBackend(site) {
     pollMs: 3000,
     home: site.home || null,
     get airports() { return site.airports || []; },
-    config: async () => ({ defaultAirport: site.defaultAirport || 'KAUS', audio: site.audio || {} }),
+    config: async () => ({ defaultAirport: site.defaultAirport || 'KAUS', audio: site.audio || {}, swim: site.swim || [] }),
     airport: async icao => {
       const a = (await loadAirports())[icao];
       if (!a) throw new Error('not in this build');
