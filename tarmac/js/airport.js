@@ -103,11 +103,15 @@ function ribbon(pts, width, lift, terrain, pos) {
   }
 }
 
+// Flat ground layers blend like transparent ones but are drawn in the opaque pass, in renderOrder,
+// so they sit on the terrain and under everything that stands on it (aircraft, buildings).
+const GROUND_BLEND = { transparent: false, blending: THREE.CustomBlending, depthTest: false, depthWrite: false };
+
 function flatMesh(pos, color, order) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-    color, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, opacity: 1,
+    color, side: THREE.DoubleSide, opacity: 1, ...GROUND_BLEND,
   }));
   m.renderOrder = order;
   m.userData.baseColor = new THREE.Color(color);
@@ -231,17 +235,44 @@ function designatorMesh(text, letter, end, s, lift, terrain) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
   geo.setIndex([0, 1, 2, 2, 1, 3]);
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-    map: tex, color: WHITE, side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false }));
+    map: tex, color: WHITE, side: THREE.DoubleSide, ...GROUND_BLEND }));
   m.renderOrder = 1.45;
   m.userData.baseColor = new THREE.Color(WHITE);
   return { mesh: m, length: len };
 }
 
-function buildMarkings(osm, terrain) {
+// Triangulate surveyed outlines ([outer ring, ...holes], local metres) onto the terrain.
+function fillPolygons(items, lift, terrain, pos) {
+  for (const it of items || []) {
+    const rings = it.p.map(r => r.map(q => new THREE.Vector2(q[0], q[1])));
+    if (!rings.length || rings[0].length < 3) continue;
+    let faces;
+    try { faces = THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1)); } catch { continue; }
+    const flat = it.p.flat();
+    for (const f of faces) for (const k of f) pos.push(flat[k][0], terrain.heightAt(flat[k][0], flat[k][1]) + lift, flat[k][1]);
+  }
+}
+
+function buildMarkings(osm, terrain, faa) {
   const group = new THREE.Group();
   group.name = 'markings';
   const white = [], yellow = [], tone = [];
   const LIFT = 0.3;
+
+  // Surveyed pavement (FAA airport mapping, United States): the true outline of every runway,
+  // taxiway and apron, laid over the photo so edges stay sharp however close the camera gets.
+  const surveyed = !!(faa && faa.rwy && faa.rwy.length);
+  if (surveyed) {
+    const layers = [['apron', 0x86888a, 1.30], ['twy', 0x6f7173, 1.31], ['stop', 0x4c4e51, 1.315], ['rwy', 0x2f3134, 1.32]];
+    for (const [key, color, order] of layers) {
+      const pos = [];
+      fillPolygons(faa[key], 0.18, terrain, pos);
+      if (!pos.length) continue;
+      const m = flatMesh(pos, color, order);
+      m.material.opacity = 0.9;
+      group.add(m);
+    }
+  }
 
   for (const r of osm.runways) {
     const p = r.p;
@@ -251,7 +282,7 @@ function buildMarkings(osm, terrain) {
     const w = r.w || 45;
     if (length < 400) continue;
     // A thin dark wash calms the photo's own blurred paint underneath the drawn paint.
-    ribbon(p, w, 0.2, terrain, tone);
+    if (!surveyed) ribbon(p, w, 0.2, terrain, tone);
     const ends = [0, 1].map(k => {
       const a = k ? p[p.length - 1] : p[0], b = k ? p[p.length - 2] : p[1];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -329,9 +360,12 @@ function buildMarkings(osm, terrain) {
     });
   }
 
-  const wash = flatMesh(tone, 0x26282b, 1.32);
-  wash.material.opacity = 0.42;
-  group.add(wash, flatMesh(yellow, YELLOW, 1.4), flatMesh(white, WHITE, 1.42));
+  if (tone.length) {
+    const wash = flatMesh(tone, 0x26282b, 1.32);
+    wash.material.opacity = 0.42;
+    group.add(wash);
+  }
+  group.add(flatMesh(yellow, YELLOW, 1.4), flatMesh(white, WHITE, 1.42));
   return group;
 }
 
@@ -454,14 +488,14 @@ function buildLights(osm, terrain) {
   return group;
 }
 
-export function buildAirport(osm, terrain) {
+export function buildAirport(osm, terrain, faa) {
   const group = new THREE.Group();
   group.name = 'airport';
   const buildings = buildBuildings(osm.buildings.filter(b => b.k !== 'tower'), terrain);
   const towerMesh = buildBuildings(osm.buildings.filter(b => b.k === 'tower'), terrain);
   towerMesh.name = 'tower';
   const overlay = buildOverlay(osm, terrain);
-  const markings = buildMarkings(osm, terrain);
+  const markings = buildMarkings(osm, terrain, faa);
   const lights = buildLights(osm, terrain);
   group.add(buildings, towerMesh, overlay, markings, lights);
 

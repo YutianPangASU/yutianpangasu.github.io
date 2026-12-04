@@ -248,7 +248,7 @@ export class Traffic {
     trail.renderOrder = 3;
 
     const shadow = new THREE.Mesh(this.shadowGeom, new THREE.MeshBasicMaterial({
-      map: this.shadowTex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+      map: this.shadowTex, transparent: false, blending: THREE.CustomBlending, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
     shadow.renderOrder = 1.5;
 
     const m = built.model;

@@ -26,9 +26,25 @@
   "KJFK",
   "KORD",
   "KDFW",
+  "KDEN",
+  "KSEA",
   "KLAS",
   "EGLL",
   "LFPG"
+ ],
+ "faa": [
+  "KAUS",
+  "KSFO",
+  "KLAX",
+  "KJFK",
+  "KORD",
+  "KATL",
+  "KDFW",
+  "KDEN",
+  "KSEA",
+  "KBOS",
+  "KPHX",
+  "KLAS"
  ],
  "audio": {},
  "home": {

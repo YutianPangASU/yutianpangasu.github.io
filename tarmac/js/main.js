@@ -122,7 +122,10 @@ async function boot() {
       else osmNote = 'Buildings unavailable (OpenStreetMap did not answer).';
       return;
     }
-    airport = buildAirport(osm, terrain);
+    // Surveyed pavement outlines where the FAA publishes them; the scene works without.
+    let faa = null;
+    try { faa = await backend.faa(icao); } catch { /* optional */ }
+    airport = buildAirport(osm, terrain, faa);
     airport.buildings.visible = state.buildings;
     airport.towerMesh.visible = state.buildings && rig.mode !== 'tower';
     airport.overlay.visible = state.overlay;

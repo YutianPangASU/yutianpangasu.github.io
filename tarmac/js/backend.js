@@ -51,6 +51,7 @@ function localBackend() {
     config: () => getJson('/api/config'),
     airport: icao => getJson(`/api/airport?icao=${icao}`),
     osm: icao => getJson(`/api/osm?icao=${icao}`),
+    faa: icao => getJson(`/api/faa?icao=${icao}`),
     aircraft: icao => getJson(`/api/aircraft?icao=${icao}`),
     metar: icao => getJson(`/api/metar?icao=${icao}`),
     route: cs => getJson(`/api/route?callsign=${cs}`),
@@ -206,6 +207,7 @@ function hostedBackend(site) {
       return a;
     },
     osm: icao => getGzJson(`data/osm/${icao}.json.gz`),
+    faa: async icao => (site.faa || []).includes(icao) ? getGzJson(`data/faa/${icao}.json.gz`) : null,
     aircraft,
     metar: async icao => {
       if (relay) {
