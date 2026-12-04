@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from '../lib/CSS2DRenderer.js';
 import { createAircraftObject, airlineOf } from './aircraft.js';
+import { hifiFor, hifiObject } from './hifi.js';        // [hifi] detailed models, optional
 import { glow } from './airport.js';
 import { DEG, FT, KT, NM, clamp, lerp, angleDiff, lerpAngle } from './geo.js';
 
@@ -11,6 +12,8 @@ const DELAY_MIN_MS = 3000, DELAY_MAX_MS = 16000;
 const DROP_AFTER_MS = 50000;
 const TRAIL_POINTS = 420;
 const TRAIL_STEP_S = 0.8;
+// [hifi] Detailed models go to the selected aircraft and the few nearest the camera; the rest stay code-drawn.
+const HIFI_MAX = 16, HIFI_RANGE_M = 2500;
 
 const trailMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
 const trailSelMat = new THREE.LineBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.95, depthWrite: false });
@@ -277,6 +280,7 @@ export class Traffic {
       label, el, trail, shadow, nav, strobe, heard: 0, shown: false,
       pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, agl: 0, gs: 0, vs: 0, gnd: false, scale: 1,
       ox: 0, oz: 0, oa: 0, trailN: 0, trailT: 0, labelT: 0, phase: 'other', distNm: 0, parkedSince: 0,
+      hifi: null, hifiLights: null,      // [hifi]
     };
     this.map.set(a.hex, ac);
     return ac;
@@ -285,6 +289,7 @@ export class Traffic {
   remove(hex) {
     const ac = this.map.get(hex);
     if (!ac) return;
+    this.detachHifi(ac);                 // [hifi] shared geometry and textures stay cached
     this.group.remove(ac.obj, ac.trail, ac.shadow, ac.label);
     ac.trail.geometry.dispose();
     ac.shadow.material.dispose();
@@ -379,7 +384,8 @@ export class Traffic {
       ac.obj.rotation.set(ac.pitch, -ac.hdg, -ac.bank, 'YXZ');
       ac.obj.scale.setScalar(scale);
       ac.obj.visible = !(this.hideHex === ac.hex);
-      if (ac.gear) ac.gear.visible = ac.agl < 500;
+      if (ac.gear) ac.gear.visible = ac.agl < 500 && !ac.hifi;                       // [hifi]
+      if (ac.hifi) for (const g of ac.hifi.userData.gear) g.visible = ac.agl < 500;  // [hifi]
       ac.nav.visible = ac.strobe.visible = lightsOn || airborne;
 
       // Shadow on the ground, pushed away from the sun.
@@ -427,6 +433,67 @@ export class Traffic {
         if (nowS - ac.labelT > 1) { this.paintLabel(ac); ac.labelT = nowS + Math.random() * 0.3; }
       }
     }
+    this.updateHifi(camPos, nowS);                                                   // [hifi]
+  }
+
+  // ------------------------------------------------------------ [hifi] detailed models
+  // The detailed model rides inside the aircraft's own group, so position, attitude, enlarging,
+  // shadow and labels work as before; the code-drawn meshes are only hidden while it is shown.
+
+  updateHifi(camPos, nowS) {
+    if (nowS - (this.hifiT || 0) < 0.25) return;
+    this.hifiT = nowS;
+    const want = new Map();
+    const near = [];
+    for (const ac of this.map.values()) {
+      const h = ac.obj.visible ? hifiFor(ac.info) : null;
+      if (!h) continue;
+      if (ac.hex === this.selected) { want.set(ac, h); continue; }
+      const d = camPos.distanceTo(ac.pos) * (ac.hifi ? 0.85 : 1);     // a little slack so models do not flicker at the edge
+      if (d < HIFI_RANGE_M) near.push([d, ac, h]);
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [, ac, h] of near) { if (want.size >= HIFI_MAX) break; want.set(ac, h); }
+    for (const ac of this.map.values()) {
+      const h = want.get(ac);
+      if (ac.hifi && (!h || ac.hifi.userData.key !== h.key)) this.detachHifi(ac);
+      if (h && !ac.hifi) this.attachHifi(ac);
+    }
+  }
+
+  attachHifi(ac) {
+    const obj = hifiObject(ac.info);
+    if (!obj) return;                    // still loading, or failed: the code-drawn shape stays
+    const drop = ac.model.groundOffset;  // the detailed model's origin is at its wheels
+    obj.position.y = -drop;
+    for (const c of ac.obj.children) if (c.isMesh) c.visible = false;
+    ac.obj.add(obj);
+    ac.hifi = obj;
+    // Move the navigation lights and strobes to the detailed model's wingtips and tail.
+    const head = obj.userData.head;
+    const move = (points, list) => {
+      const p = points.geometry.attributes.position;
+      if (!list || list.length !== p.count) return null;
+      const saved = p.array.slice();
+      list.forEach((l, i) => p.setXYZ(i, l[0], l[1] - drop, l[2]));
+      p.needsUpdate = true;
+      return saved;
+    };
+    ac.hifiLights = [move(ac.nav, head.lights), move(ac.strobe, [...head.strobes, head.beacon])];
+  }
+
+  detachHifi(ac) {
+    if (!ac.hifi) return;
+    ac.obj.remove(ac.hifi);
+    ac.hifi = null;
+    for (const c of ac.obj.children) if (c.isMesh) c.visible = true;
+    [ac.nav, ac.strobe].forEach((points, i) => {
+      const saved = ac.hifiLights[i];
+      if (!saved) return;
+      points.geometry.attributes.position.array.set(saved);
+      points.geometry.attributes.position.needsUpdate = true;
+    });
+    ac.hifiLights = null;
   }
 
   paintLabel(ac) {

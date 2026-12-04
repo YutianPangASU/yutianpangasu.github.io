@@ -1,0 +1,73 @@
+# Detailed aircraft models
+
+The files in this folder are conversions of aircraft made by the [FlightGear](https://www.flightgear.org) flight simulator community. They are **not** covered by the licence of the rest of Tarmac.
+
+- **Licence:** GNU General Public License, version 2 or (at your option) any later version (GPL-2.0-or-later), the licence FlightGear aircraft are published under. The exact wording of each upstream licence file is noted below, and the files themselves are copied into `licenses/`.
+- **Derived works:** every `.bin` geometry file and every `.jpg` texture here is derived from the upstream models and liveries named below and is distributed under the same licence. If you pass these files on, keep this notice and the `licenses/` folder with them.
+- **Source and converter:** the upstream repositories at the commits listed below are the source. The conversion is done by `tools/fg_models.py` in the Tarmac source, which records what it keeps and drops for each airframe (exterior only, gear down, flaps up, doors closed; textures downsized to JPEG).
+- **No warranty.** Not for navigation or any operational use.
+- Airline names and logos on the liveries are trademarks of their owners and appear only because the upstream liveries depict real aircraft. No affiliation or endorsement is implied.
+
+## Sources
+
+### IDG A32X (Airbus A320 family)
+
+- Repository: <https://github.com/Bombbird2001/A320Family>
+- Commit: `f30d0f9c5d35072f1ffa0a45cd0dadcc3fe4a9e3`
+- Authors, as credited upstream: it0uchpods Design Group: Joshua Davidson (it0uchpods), Jonathan Redpath (legoboyvdlp), Thorsten Herrmann (TH-555), and the contributors to the repository.
+- Licence: GPL-2.0-or-later. Upstream LICENSE is the GNU GPL version 2. Copy in `licenses/a320/`.
+- Converted files:
+  - `a320.bin` Airbus A320-200, for ICAO types A320; liveries: neutral default, AAL, ACA, AFR, BAW, DAL, DLH, FFT, JBU, NKS, UAL (textures in `a320/`)
+  - `a319.bin` Airbus A319-100, for ICAO types A319; liveries: neutral default, AAL, AFR, BAW, DAL, DLH, FFT, NKS (textures in `a320/`)
+  - `a321.bin` Airbus A321-200, for ICAO types A321; liveries: neutral default, AAL, ACA, AFR, DLH, JBU (textures in `a320/`)
+  - `a20n.bin` Airbus A320neo, for ICAO types A20N; liveries: neutral default, AAL, ACA, AFR, BAW, DAL, DLH, FFT, JBU, NKS, UAL (textures in `a320/`)
+  - `a21n.bin` Airbus A321neo, for ICAO types A21N; liveries: neutral default, AAL, ACA, AFR, DLH, JBU (textures in `a320/`)
+
+### Boeing 737-800YV
+
+- Repository: <https://github.com/YV3399/737-800YV>
+- Commit: `9d967d89dd2ee0ae1bf01d00c49839a574aa9da5`
+- Authors, as credited upstream: YV3399 and contributors. Upstream THANKS credits D-ECHO, Omega13a (most of the liveries), ACJZA, David Culp, Syd Adams, Innis Cunningham (3D), Michael Soitanen, KJ7NLL, pakistan-1, Kaito, CaptB, Diego Kzañaz, Fil0s0v, japanair772 and others.
+- Licence: GPL-2.0-or-later. Upstream LICENSE is the GNU GPL version 2. Copy in `licenses/b738/`.
+- Converted files:
+  - `b738.bin` Boeing 737-800, for ICAO types B738, B737, B739, B38M, B39M; liveries: neutral default, AAL, ACA, AFR, ASA, BAW, DAL, DLH, KLM, SWA, UAL (textures in `b738/`)
+
+### Boeing 777 (777-VMD)
+
+- Repository: <https://github.com/franck-vmd/Boeing-777-Flightgear>
+- Commit: `cfa61378d1210a33e0520d4459d0baf1cf1511f5`
+- Authors, as credited upstream: Franck VMD (3D models, UV mapping, liveries), building on the earlier FlightGear 777 by Syd Adams, Justin Smithies, Karla, Wojciech Kaczmarski, Leszek Tejwan, Joshua Davidson and Jonathan Redpath.
+- Licence: GPL-2.0-or-later. Upstream LICENSE is the GNU GPL version 2. Copy in `licenses/b777/`.
+- Converted files:
+  - `b77w.bin` Boeing 777-300ER, for ICAO types B77W; liveries: neutral default, AAL, AFR, BAW, CPA, KLM, QTR, UAE (textures in `b777/`)
+  - `b772.bin` Boeing 777-200ER, for ICAO types B772, B77L; liveries: neutral default, AAL, AFR, BAW, KLM, UAE (textures in `b777/`)
+
+### Boeing 787-9
+
+- Repository: <https://github.com/FGMEMBERS/787-9>
+- Commit: `f58fce9fa08517f2fb1c19fc39bbb11773d4473c`
+- Authors, as credited upstream: Jonathan Redpath (787-9 conversion, 3D), "MSA-S23", "evaair", "gabrielyv"; original 787-8 by Omega95, Redneck, Jentron, Joshua W (model) and the others listed in upstream Authors-of-the-787-8.txt.
+- Licence: GPL-2.0-or-later. Upstream LICENSE and COPYING are the GNU GPL version 2. Copy in `licenses/b787/`.
+- Converted files:
+  - `b789.bin` Boeing 787-9, for ICAO types B789, B788, B78X; liveries: neutral default, ACA, ANZ, BAW, DAL, JAL, KLM, QFA, UAL (textures in `b787/`)
+
+### Bombardier CRJ700 family
+
+- Repository: <https://github.com/FGMEMBERS/CRJ700-family>
+- Commit: `4862db2fe6e4ebab817ccf387c63f847bcf49c5a`
+- Authors, as credited upstream: Ryan Miller (3D model and flight model). Liveries and models also by "Zbyszek", "SP-LEC", "07-BUT", Roland Hader ("Quix0r"), Robert Maheu and Thomas Ito-haigh; thanks to Emilian Huminiuc, Vivian Meazza and Syd Adams.
+- Licence: GPL-2.0-or-later. Upstream LICENSE: "All models, textures, markup and scripts licensed under the GNU General Public License, version 2 or above." Copy in `licenses/crj/`.
+- Converted files:
+  - `crj7.bin` Bombardier CRJ700, for ICAO types CRJ7; liveries: neutral default, AAL, BAW, UAL (textures in `crj/`)
+  - `crj9.bin` Bombardier CRJ900, for ICAO types CRJ9; liveries: neutral default, ACA, DAL, SKW (textures in `crj/`)
+
+### Embraer E-jet family
+
+- Repository: <https://github.com/FGMEMBERS/E-jet-family>
+- Commit: `45be9f83c479c5df6a03b117513aae740ffe9cc3`
+- Authors, as credited upstream: Narendran Muraleedharan. Upstream Thanks.txt credits Skyop, HanselVB, AndersG, Brandano, Geir, the livery team (James, Tristan, Chris) and Jonathan.
+- Licence: GPL-2.0-or-later. Upstream License.txt is the GNU GPL version 2. Copy in `licenses/ejet/`.
+- Converted files:
+  - `e170.bin` Embraer 170, for ICAO types E170; liveries: neutral default, AFR, BAW, DAL, FFT, UAL (textures in `ejet/`)
+  - `e175.bin` Embraer 175, for ICAO types E75L, E75S, E175; liveries: neutral default, ACA, DAL, UAL (textures in `ejet/`)
+  - `e190.bin` Embraer 190, for ICAO types E190, E195; liveries: neutral default, ACA, AFR, DLH, JBU, KLM (textures in `ejet/`)
