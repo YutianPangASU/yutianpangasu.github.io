@@ -2,9 +2,12 @@
 import * as THREE from 'three';
 
 const KIND_COLOR = {
-  terminal: [0.80, 0.82, 0.84], hangar: [0.70, 0.72, 0.75], tower: [0.84, 0.84, 0.80],
-  bridge: [0.62, 0.65, 0.70], large: [0.74, 0.72, 0.69], house: [0.76, 0.71, 0.65], other: [0.75, 0.73, 0.70],
+  terminal: [0.78, 0.80, 0.82], hangar: [0.66, 0.69, 0.72], tower: [0.80, 0.80, 0.77],
+  bridge: [0.70, 0.72, 0.75], large: [0.72, 0.70, 0.67], house: [0.74, 0.69, 0.63], other: [0.73, 0.71, 0.68],
 };
+// Codes the facade shader switches on; a roof is the same code plus 100.
+const KIND_CODE = { other: 0, house: 1, large: 2, terminal: 3, hangar: 4, tower: 5, bridge: 6 };
+const BRIDGE_FLOOR = 3.7, BRIDGE_TOP = 6.5;
 
 function rand(i) {            // cheap repeatable noise in [0, 1)
   const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
@@ -20,12 +23,135 @@ function signedArea(p) {
   return a / 2;
 }
 
-function buildBuildings(list, terrain) {
-  const pos = [], nor = [], col = [];
-  const v2 = [];
+const tmpColor = new THREE.Color();
+function rgbOf(hex) { tmpColor.set(hex); return [tmpColor.r, tmpColor.g, tmpColor.b]; }
+
+// Collects triangles for one merged mesh. Besides position, normal and colour, every vertex carries
+// what the facade shader needs to draw windows: distance along the wall, height above the base,
+// the building's height and its kind.
+class Shell {
+  constructor() { this.pos = []; this.nor = []; this.col = []; this.fac = []; this.seed = []; }
+
+  tri(a, b, c, n, rgb, fa, fb, fc, seed) {
+    this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    for (let k = 0; k < 3; k++) { this.nor.push(n[0], n[1], n[2]); this.col.push(rgb[0], rgb[1], rgb[2]); this.seed.push(seed); }
+    this.fac.push(...fa, ...fb, ...fc);
+  }
+
+  // A vertical wall from (p, y0) to (q, y1). u0 is the distance along the outline at p; v is
+  // measured from `base`.
+  wall(p, q, y0, y1, base, u0, height, code, rgb, seed) {
+    const dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+    if (len < 0.05) return 0;
+    const n = [dz / len, 0, -dx / len];
+    const a = [p[0], y0, p[1]], b = [p[0], y1, p[1]], c = [q[0], y1, q[1]], d = [q[0], y0, q[1]];
+    const fa = [u0, y0 - base, height, code], fb = [u0, y1 - base, height, code];
+    const fc = [u0 + len, y1 - base, height, code], fd = [u0 + len, y0 - base, height, code];
+    this.tri(a, b, c, n, rgb, fa, fb, fc, seed);
+    this.tri(a, c, d, n, rgb, fa, fc, fd, seed);
+    return len;
+  }
+
+  // A horizontal cap over a counter-clockwise outline; down = true faces the ground.
+  cap(ring, y, height, code, rgb, seed, down) {
+    let faces;
+    try { faces = THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(p[0], p[1])), []); } catch { return []; }
+    const n = [0, down ? -1 : 1, 0];
+    for (const f of faces) {
+      let a = ring[f[0]], b = ring[f[1]], c = ring[f[2]];
+      const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+      if ((up < 0) !== !!down) { const t = b; b = c; c = t; }
+      this.tri([a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], n, rgb,
+        [a[0], a[1], height, code + 100], [b[0], b[1], height, code + 100], [c[0], c[1], height, code + 100], seed);
+    }
+    return faces;
+  }
+
+  // An upright box on a rectangle given by centre, half-length along (tx, tz) and half-width across.
+  box(cx, cz, tx, tz, hl, hw, y0, y1, base, code, rgb, roof, seed) {
+    const nx = -tz, nz = tx;
+    const ring = [[cx - tx * hl - nx * hw, cz - tz * hl - nz * hw], [cx + tx * hl - nx * hw, cz + tz * hl - nz * hw],
+      [cx + tx * hl + nx * hw, cz + tz * hl + nz * hw], [cx - tx * hl + nx * hw, cz - tz * hl + nz * hw]];
+    if (signedArea(ring) < 0) ring.reverse();
+    let u = 0;
+    for (let i = 0; i < 4; i++) u += this.wall(ring[i], ring[(i + 1) % 4], y0, y1, base, u, y1 - base, code, rgb, seed);
+    this.cap(ring, y1, y1 - base, code, roof, seed, false);
+    if (y0 > base + 0.5) this.cap(ring, y0, y1 - base, code, roof, seed, true);
+  }
+
+  mesh(material) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nor), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.col), 3));
+    g.setAttribute('facade', new THREE.BufferAttribute(new Float32Array(this.fac), 4));
+    g.setAttribute('seed', new THREE.BufferAttribute(new Float32Array(this.seed), 1));
+    const m = new THREE.Mesh(g, material);
+    m.renderOrder = 2;
+    return m;
+  }
+}
+
+// Lambert shading plus windows drawn in the shader: glass bands on terminals, rows of windows on
+// taller buildings, ribbed hangar walls, panelled roofs, and windows that light up at night.
+// Patterns fade to their average tone with distance so they never shimmer.
+function facadeMaterial() {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.userData.night = { value: 0 };
+  mat.customProgramCacheKey = () => 'tarmac-facade-2';
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uNight = mat.userData.night;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 facade;\nattribute float seed;\nvarying vec4 vFacade;\nvarying float vSeed;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;\nvSeed = seed;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float uNight;
+varying vec4 vFacade;
+varying float vSeed;
+float fhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float fLit = 0.0;
+{
+  float kind = mod(vFacade.w + 0.5, 100.0) - 0.5;
+  float H = vFacade.z;
+  if (vFacade.w > 99.5) {
+    // Roof: faint panels, and rows of skylights on terminals.
+    float fade = clamp(1.3 - max(fwidth(vFacade.x), fwidth(vFacade.y)) / 3.0, 0.0, 1.0);
+    float n = fhash(floor(vFacade.xy / 8.0) + vSeed);
+    diffuseColor.rgb *= 1.0 + (n - 0.5) * 0.12 * fade;
+    vec2 seam = abs(fract(vFacade.xy / 8.0) - 0.5);
+    diffuseColor.rgb *= 1.0 - 0.10 * fade * step(0.47, max(seam.x, seam.y));
+  } else {
+    float u = vFacade.x, v = vFacade.y;
+    float bay = 3.2, floorH = 3.4, mx = 0.22, y0 = 0.30, y1 = 0.78, amount = smoothstep(3.5, 6.5, H) * 0.9, litFrac = 0.28;
+    vec3 glass = vec3(0.07, 0.11, 0.16);
+    if (kind > 2.5 && kind < 3.5) { bay = 2.6; floorH = clamp(H / max(1.0, floor(H / 5.5 + 0.5)), 4.0, 8.0); mx = 0.05; y0 = 0.10; y1 = 0.90; amount = 1.0; litFrac = 0.55; glass = vec3(0.08, 0.15, 0.22); }
+    else if (kind > 0.5 && kind < 1.5) { bay = 2.8; floorH = 2.9; mx = 0.30; y0 = 0.35; y1 = 0.75; amount = 0.7; litFrac = 0.3; }
+    else if (kind > 3.5 && kind < 4.5) { amount = 0.0; float rib = step(0.5, fract(u / 1.4)); float fd = clamp(1.3 - fwidth(u) / 0.5, 0.0, 1.0); diffuseColor.rgb *= 1.0 - 0.07 * fd * rib; }
+    else if (kind > 4.5 && kind < 5.5) { bay = 1.6; mx = 0.06; amount = step(H - 8.0, v) * step(v, H - 2.0); floorH = 100.0; y0 = 0.0; y1 = 1.0; litFrac = 0.0; glass = vec3(0.06, 0.12, 0.17); }
+    else if (kind > 5.5) { bay = 1.3; mx = 0.10; floorH = 100.0; y0 = 0.0; y1 = 1.0; amount = step(${(BRIDGE_FLOOR + 0.9).toFixed(1)}, v) * step(v, ${(BRIDGE_TOP - 0.7).toFixed(1)}); litFrac = 1.0; }
+    float fy = fract(v / floorH), fx = fract(u / bay);
+    float whole = step(0.2, v) * step(v, floorH * max(1.0, floor(H / floorH)) + 0.01);
+    float m = step(y0, fy) * step(fy, y1) * step(mx, fx) * step(fx, 1.0 - mx) * whole;
+    float cover = (y1 - y0) * (1.0 - 2.0 * mx) * whole;
+    float fade = clamp(1.3 - fwidth(u) / (bay * 0.4), 0.0, 1.0) * clamp(1.3 - fwidth(v) / (min(floorH, H) * 0.4), 0.0, 1.0);
+    float g = mix(cover, m, fade) * amount;
+    diffuseColor.rgb = mix(diffuseColor.rgb, glass, g * 0.88);
+    float cell = fhash(vec2(floor(u / bay), floor(v / floorH)) + vSeed * 17.0);
+    fLit = mix(cover * litFrac, m * step(1.0 - litFrac, cell), fade) * amount;
+  }
+}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * fLit * uNight * 0.38;');
+  };
+  return mat;
+}
+
+function buildBuildings(list, terrain, bridges, terminals) {
+  const sh = new Shell();
   list.forEach((b, bi) => {
     let ring = b.p;
-    if (ring.length < 3) return;
+    if (ring.length < 3 || b.o) return;          // an outline whose parts are drawn instead
     if (signedArea(ring) < 0) ring = ring.slice().reverse();
     let lo = Infinity, hi = -Infinity;
     for (const p of ring) {
@@ -33,42 +159,64 @@ function buildBuildings(list, terrain) {
       if (h < lo) lo = h;
       if (h > hi) hi = h;
     }
-    const top = hi + b.h, bottom = lo - 3;
-    const base = KIND_COLOR[b.k] || KIND_COLOR.other;
-    const j = 0.9 + rand(bi) * 0.16;
-    const wr = base[0] * j, wg = base[1] * j, wb = base[2] * j;
-    // Walls
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i], q = ring[(i + 1) % ring.length];
-      const dx = q[0] - p[0], dz = q[1] - p[1];
-      const len = Math.hypot(dx, dz);
-      if (len < 0.05) continue;
-      const nx = dz / len, nz = -dx / len;
-      pos.push(p[0], bottom, p[1], p[0], top, p[1], q[0], top, q[1],
-        p[0], bottom, p[1], q[0], top, q[1], q[0], bottom, q[1]);
-      for (let k = 0; k < 6; k++) { nor.push(nx, 0, nz); col.push(wr, wg, wb); }
+    const bridge = b.k === 'bridge';
+    const code = KIND_CODE[b.k] ?? 0;
+    const base = bridge ? lo : hi;                // facades are measured from the uphill ground line
+    const top = bridge ? lo + BRIDGE_TOP : hi + b.h;
+    const bottom = bridge ? lo + BRIDGE_FLOOR : b.mh ? lo + b.mh : lo - 3;
+    const height = top - base;
+    const j = 0.92 + rand(bi) * 0.14;
+    const c0 = b.c ? rgbOf(b.c) : KIND_COLOR[b.k] || KIND_COLOR.other;
+    const wall = [c0[0] * j, c0[1] * j, c0[2] * j];
+    const roof = b.rc ? rgbOf(b.rc) : b.k === 'terminal' ? [0.70, 0.71, 0.72] : [wall[0] * 0.80, wall[1] * 0.80, wall[2] * 0.82];
+    const seed = rand(bi * 3 + 1);
+    let u = 0;
+    for (let i = 0; i < ring.length; i++) u += sh.wall(ring[i], ring[(i + 1) % ring.length], bottom, top, base, u, height, code, wall, seed);
+    const faces = sh.cap(ring, top, height, code, roof, seed, false);
+    if (bridge || b.mh) sh.cap(ring, bottom, height, code, roof, seed, true);
+    if (bridge) {
+      // A mapped outline has no legs; stand it on a pillar under its middle.
+      let cx = 0, cz = 0;
+      for (const p of ring) { cx += p[0]; cz += p[1]; }
+      cx /= ring.length; cz /= ring.length;
+      sh.box(cx, cz, 1, 0, 0.5, 0.5, lo - 1, bottom, lo, 4, [0.5, 0.52, 0.55], [0.5, 0.52, 0.55], seed);
     }
-    // Roof
-    v2.length = 0;
-    for (const p of ring) v2.push(new THREE.Vector2(p[0], p[1]));
-    let faces;
-    try { faces = THREE.ShapeUtils.triangulateShape(v2, []); } catch { faces = []; }
-    const rr = wr * 0.86, rg = wg * 0.86, rb = wb * 0.88;
-    for (const f of faces) {
-      let a = ring[f[0]], bb = ring[f[1]], c = ring[f[2]];
-      const up = (bb[1] - a[1]) * (c[0] - a[0]) - (bb[0] - a[0]) * (c[1] - a[1]);
-      if (up < 0) { const t = bb; bb = c; c = t; }
-      pos.push(a[0], top, a[1], bb[0], top, bb[1], c[0], top, c[1]);
-      for (let k = 0; k < 3; k++) { nor.push(0, 1, 0); col.push(rr, rg, rb); }
+    // Plant on big flat roofs: a scatter of boxes breaks up the slab.
+    if ((b.k === 'terminal' || b.k === 'large') && b.h >= 6) {
+      faces.forEach((f, fi) => {
+        const a = ring[f[0]], q = ring[f[1]], c = ring[f[2]];
+        const area = Math.abs((q[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (q[1] - a[1])) / 2;
+        if (area < 260 || rand(bi * 7 + fi) > 0.5) return;
+        const r1 = rand(bi + fi * 5), ang = r1 * Math.PI;
+        sh.box((a[0] + q[0] + c[0]) / 3, (a[1] + q[1] + c[1]) / 3, Math.cos(ang), Math.sin(ang), 2 + r1 * 3, 1.5 + r1,
+          top, top + 1.6 + r1 * 1.4, top, 4, [0.62, 0.63, 0.65], [0.55, 0.56, 0.58], seed);
+      });
     }
   });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
-  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+
+  // Jet bridges mapped as lines: a glazed tunnel on legs from the terminal to the aircraft door.
+  for (const [bi, br] of (bridges || []).entries()) {
+    let pts = br.p;
+    if (pts.length < 2) continue;
+    const dTerm = p => { let d = Infinity; for (const t of terminals) for (const q of t.p) d = Math.min(d, Math.hypot(q[0] - p[0], q[1] - p[1])); return d; };
+    if (terminals.length && dTerm(pts[pts.length - 1]) < dTerm(pts[0])) pts = pts.slice().reverse();   // start at the terminal
+    const seed = rand(bi * 11 + 5), wall = KIND_COLOR.bridge, roofC = [0.60, 0.62, 0.65], leg = [0.48, 0.50, 0.53];
+    const hw = (br.w || 3.2) / 2;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], q = pts[i + 1];
+      const dx = q[0] - a[0], dz = q[1] - a[1], len = Math.hypot(dx, dz);
+      if (len < 0.5) continue;
+      const g = Math.min(terrain.heightAt(a[0], a[1]), terrain.heightAt(q[0], q[1]));
+      sh.box((a[0] + q[0]) / 2, (a[1] + q[1]) / 2, dx / len, dz / len, len / 2, hw, g + BRIDGE_FLOOR, g + BRIDGE_TOP, g, 6, wall, roofC, seed);
+      // Rotunda and leg at each joint, a wider cab and wheeled leg at the aircraft end.
+      const last = i === pts.length - 2;
+      sh.box(q[0], q[1], dx / len, dz / len, last ? 2.2 : hw * 1.25, last ? 2.2 : hw * 1.25, g + BRIDGE_FLOOR - 0.15, g + BRIDGE_TOP + 0.15, g, last ? 6 : 4, wall, roofC, seed);
+      const lx = last ? q[0] - dx / len * 3.2 : q[0], lz = last ? q[1] - dz / len * 3.2 : q[1];
+      sh.box(lx, lz, dx / len, dz / len, 0.45, last ? 1.6 : 0.45, g - 0.5, g + BRIDGE_FLOOR, g, 4, leg, leg, seed);
+    }
+  }
+  const mesh = sh.mesh(facadeMaterial());
   mesh.name = 'buildings';
-  mesh.renderOrder = 2;
   return mesh;
 }
 
@@ -491,8 +639,9 @@ function buildLights(osm, terrain) {
 export function buildAirport(osm, terrain, faa) {
   const group = new THREE.Group();
   group.name = 'airport';
-  const buildings = buildBuildings(osm.buildings.filter(b => b.k !== 'tower'), terrain);
-  const towerMesh = buildBuildings(osm.buildings.filter(b => b.k === 'tower'), terrain);
+  const terminals = osm.buildings.filter(b => b.k === 'terminal');
+  const buildings = buildBuildings(osm.buildings.filter(b => b.k !== 'tower'), terrain, osm.bridges, terminals);
+  const towerMesh = buildBuildings(osm.buildings.filter(b => b.k === 'tower'), terrain, null, terminals);
   towerMesh.name = 'tower';
   const overlay = buildOverlay(osm, terrain);
   const markings = buildMarkings(osm, terrain, faa);
@@ -518,6 +667,8 @@ export function buildAirport(osm, terrain, faa) {
         p.visible = night > 0.02;
         p.material.opacity = night;
       }
+      buildings.material.userData.night.value = night;
+      towerMesh.material.userData.night.value = night;
       for (const m of overlay.children) m.material.color.copy(m.userData.baseColor).multiply(ground);
       for (const m of markings.children) m.material.color.copy(m.userData.baseColor).multiply(ground);
     },

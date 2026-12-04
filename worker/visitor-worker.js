@@ -540,7 +540,25 @@ async function tarmacAircraft(la, lo) {
     }
     return { now: Math.round(pnow), server: Date.now(), sources: [name], status, ac };
   }
-  throw new Error("no feed answered");
+  const failed = new Error("no feed answered");
+  failed.status = status;
+  throw failed;
+}
+
+/* What each feed says to a request from this worker: status code and the start of the body. */
+async function tarmacDiag(la, lo) {
+  const out = {};
+  for (const [name, target] of TARMAC_FEEDS) {
+    const started = Date.now();
+    try {
+      const r = await fetch(target(la, lo), { headers: { "User-Agent": TARMAC_AGENT, "Accept": "application/json" }, signal: AbortSignal.timeout(8000) });
+      const text = await r.text();
+      out[name] = { http: r.status, ms: Date.now() - started, type: r.headers.get("Content-Type"), server: r.headers.get("Server"), body: text.slice(0, 200) };
+    } catch (err) {
+      out[name] = { error: String(err && err.message || err).slice(0, 200), ms: Date.now() - started };
+    }
+  }
+  return out;
 }
 
 async function handleTarmac(request, url) {
@@ -560,8 +578,12 @@ async function handleTarmac(request, url) {
     try {
       return json(await tarmacCached("ac:" + la + "," + lo, 2500, 20000, () => tarmacAircraft(la, lo)), fresh);
     } catch (err) {
-      return json({ ok: false, sources: [], ac: [], error: String(err.message || err) }, fresh, 502);
+      return json({ ok: false, sources: [], ac: [], error: String(err.message || err), status: err.status || null }, fresh, 502);
     }
+  }
+
+  if (url.pathname === "/tarmac/diag") {
+    return json(await tarmacDiag("30.19", "-97.67"), fresh);
   }
 
   if (url.pathname === "/tarmac/metar") {
