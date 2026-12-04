@@ -200,7 +200,19 @@ function hostedBackend(site) {
     pollMs: 3000,
     home: site.home || null,
     get airports() { return site.airports || []; },
-    config: async () => ({ defaultAirport: site.defaultAirport || 'KAUS', audio: site.audio || {}, swim: site.swim || [] }),
+    // The live backend knows which airports it currently has FAA SWIM data and audio streams for;
+    // the values built into the site are the fallback when it cannot be reached.
+    config: async () => {
+      const cfg = { defaultAirport: site.defaultAirport || 'KAUS', audio: site.audio || {}, swim: site.swim || [] };
+      if (relay) {
+        try {
+          const live = await getJson(`${relay}/config`, { signal: AbortSignal.timeout(4000) });
+          if (Array.isArray(live.swim)) cfg.swim = live.swim;
+          if (live.audio && Object.keys(live.audio).length) cfg.audio = live.audio;
+        } catch { /* keep the built-in values */ }
+      }
+      return cfg;
+    },
     airport: async icao => {
       const a = (await loadAirports())[icao];
       if (!a) throw new Error('not in this build');

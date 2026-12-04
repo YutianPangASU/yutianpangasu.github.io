@@ -146,6 +146,8 @@ async function boot() {
     airport.setLighting(sky.night, sky.ground);
     scene.add(airport.group);
     rig.setTower(airport.tower);
+    traffic.stands = (osm.stands || []).concat(osm.gates || []);
+    traffic.gates = osm.gates || [];
     osmNote = '';
   }
   loadOsm(0);

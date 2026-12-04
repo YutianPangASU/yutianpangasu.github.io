@@ -149,7 +149,20 @@ export class Traffic {
     let trk = a.track != null ? a.track * DEG : a.true_heading != null ? a.true_heading * DEG : prev ? prev.trk : 0;
     if (gnd && gs < 1 && prev) trk = prev.trk;
     let hdg = trk;
-    if (gnd) hdg = a.true_heading != null ? a.true_heading * DEG : (gs > 1.5 || !prev ? trk : prev.hdg);
+    if (gnd) {
+      // Where the nose points, which on the ground is not always where the aircraft is going.
+      if (a.true_heading != null && a.src !== 'swim-surface') hdg = a.true_heading * DEG;   // reported by the aircraft
+      else if (!prev) hdg = gs < 0.8 ? this.parkedHeading(x, z, trk) : trk;
+      else if (gs < 0.8) hdg = prev.hdg;                 // parked or stopped: the nose stays put
+      else {
+        // No heading reported. A nose cannot swing round at walking pace, so travel opposite to
+        // the last heading is a pushback; so is the first slow movement away from a parking stand.
+        let reverse = gs < 9 && Math.abs(angleDiff(prev.hdg, trk)) > Math.PI * 0.6;
+        if (!ac.moved && gs < 6 && this.nearStand(x, z)) reverse = true;
+        hdg = reverse ? trk + Math.PI : trk;
+      }
+      if (gs >= 0.8) ac.moved = true;
+    }
     const rate = a.baro_rate != null ? a.baro_rate : a.geom_rate != null ? a.geom_rate : 0;
     const s = { t: a.tp, x, z, alt, g, gnd, gs, trk, hdg, vs: gnd ? 0 : rate * FT / 60,
       vx: gs * Math.sin(trk), vz: -gs * Math.cos(trk) };
@@ -187,6 +200,22 @@ export class Traffic {
       // The difference is worked off gently in update(); only one too large to catch up with is dropped.
       if (Math.hypot(ac.ox, ac.oz) > Math.max(60, s.gs * 9)) { ac.ox = ac.oz = ac.oa = 0; }
     }
+  }
+
+  // Parking stands and gates (set once the airport map has loaded); used to recognise pushbacks.
+  nearStand(x, z) {
+    for (const p of this.stands || []) if (Math.abs(p.x - x) < 70 && Math.abs(p.z - z) < 70 && Math.hypot(p.x - x, p.z - z) < 70) return true;
+    return false;
+  }
+
+  // A parked aircraft with no reported heading most likely faces its gate.
+  parkedHeading(x, z, fallback) {
+    let best = null, bd = 95;
+    for (const p of this.gates || []) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bd && d > 12) { bd = d; best = p; }
+    }
+    return best ? Math.atan2(best.x - x, -(best.z - z)) : fallback;
   }
 
   effAlt(s) {
