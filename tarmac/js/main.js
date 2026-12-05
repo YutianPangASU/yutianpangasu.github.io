@@ -6,6 +6,7 @@ import { Projection, EARTH_R, DEG } from './geo.js';
 import { Terrain } from './terrain.js';
 import { buildAirport } from './airport.js';
 import { Traffic } from './traffic.js';
+import { TaxiNet } from './taxinet.js';
 import { Sky } from './sky.js';
 import { CameraRig } from './camera.js';
 import { AtcAudio } from './audio.js';
@@ -221,6 +222,7 @@ async function boot() {
     rig.setTower(airport.tower);
     traffic.stands = (osm.stands || []).concat(osm.gates || []);
     traffic.gates = osm.gates || [];
+    traffic.net = new TaxiNet(osm);
     osmNote = '';
   }
   loadOsm(0);

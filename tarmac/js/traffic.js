@@ -10,6 +10,14 @@ import { DEG, FT, KT, NM, clamp, lerp, angleDiff, lerpAngle } from './geo.js';
 // of guessing ahead. How far behind is measured from the feed itself (see Traffic.tuneDelay).
 const DELAY_MIN_MS = 3000, DELAY_MAX_MS = 16000;
 const DROP_AFTER_MS = 50000;
+// The fit behind every drawn position (see Traffic.evaluate): how many reports back it looks, and
+// how far each kind of report can be trusted.
+const BACK_REPORTS = 2.5, BACK_MIN_S = 4, BACK_MAX_S = 10, AHEAD_MIN_S = 1.5;
+const POS_ERR = 6, TIME_ERR = 0.3, VEL_ERR = 1.5;                       // m, s, m/s: ADS-B and surface radar
+const VEL_ERR_GROUND = 3;                                                // taxi speeds are reported coarsely and late
+const POS_ERR_COARSE = 40, TIME_ERR_COARSE = 0.5, VEL_ERR_COARSE = 4;   // approach radar, multilateration
+const ALT_W = 1 / (15 * 15), RATE_W = 1;                                // altitude to 15 m (it comes in 25 ft steps), climb rate to 1 m/s
+const BRIDGE = 0.5;
 const TRAIL_POINTS = 420;
 const TRAIL_STEP_S = 0.8;
 // [hifi] Detailed models go to the selected aircraft and the few nearest the camera; the rest stay code-drawn.
@@ -170,23 +178,45 @@ export class Traffic {
     let trk = a.track != null ? a.track * DEG : a.true_heading != null ? a.true_heading * DEG : prev ? prev.trk : 0;
     if (gnd && gs < 1 && prev) trk = prev.trk;
 
-    // Smooth the reported position. Speed and track are measured far more precisely than position
-    // (which jitters by a few metres, more for radar and multilateration), so each report is first
-    // predicted from the last one and the reported velocity, then pulled only part of the way
-    // toward what was measured. A report far from the prediction is a glitch unless it repeats.
+    // A report far from where the last one and the reported velocity put the aircraft is a glitch
+    // unless it repeats. Airborne reports that pass are kept as measured: evaluate() does the
+    // smoothing, with reports from both sides of the moment being drawn, which a filter working
+    // forward through the reports one at a time cannot do.
     const dtIn = prev ? (a.tp - prev.t) / 1000 : 0;
+    const src = a.src || '';
+    const coarse = src.startsWith('swim-radar') || /mlat|tisb|mode_s|other/.test(a.type || '');
     if (prev && dtIn > 0 && dtIn < 12) {
       const vxN = gs * Math.sin(trk), vzN = -gs * Math.cos(trk);
       const px = prev.x + (prev.vx + vxN) / 2 * dtIn, pz = prev.z + (prev.vz + vzN) / 2 * dtIn;
       const miss = Math.hypot(x - px, z - pz);
       if (miss > 50 + 6 * dtIn * dtIn + 0.15 * gs * dtIn && (ac.rejects = (ac.rejects || 0) + 1) < 3) return;
       ac.rejects = 0;
-      const src = a.src || '';
-      let trust = src.startsWith('swim-surface') ? 0.45 : src.startsWith('swim-radar') || /mlat|tisb|mode_s|other/.test(a.type || '') ? 0.35 : gnd ? 0.6 : 0.7;
-      if (gs < 0.5) trust = 0.1;                         // parked: hold still instead of wandering
-      const gain = 1 - Math.pow(1 - trust, Math.max(0.5, dtIn / 2));   // long gaps lean on the measurement
-      x = px + (x - px) * gain;
-      z = pz + (z - pz) * gain;
+      // Two cases are steadied here first, by moving the report only part of the way from where
+      // it was expected to where it was measured: a parked aircraft, which should hold still and
+      // not wander, and a taxiing one, whose reports scatter by a good part of its own length.
+      const trust = gs < 0.5 ? 0.1 : !gnd ? 1 : src.startsWith('swim-surface') ? 0.45 : 0.6;
+      if (trust < 1) {
+        const gain = 1 - Math.pow(1 - trust, Math.max(0.5, dtIn / 2));
+        x = px + (x - px) * gain;
+        z = pz + (z - pz) * gain;
+      }
+    }
+    // On the ground an aircraft follows the painted centreline. A report within reach of a runway
+    // or taxiway line that runs the way the aircraft is going is moved onto that line: fully when
+    // close, less toward the edge of the pavement, so an aircraft turning off is not held back.
+    let match = null;
+    if (gnd && gs > 1.5 && this.net) {
+      match = this.net.snap(x, z, trk, gs);
+      if (match) {
+        const f = clamp((match.d / match.tol - 0.6) / 0.4, 0, 1), pull = 1 - f * f * (3 - 2 * f);
+        x += (match.x - x) * pull;
+        z += (match.z - z) * pull;
+        if (pull < 0.5) match = null;
+        else if (gs > 2) {                               // and it is travelling along that line, one way or the other
+          const dir = Math.atan2(match.dx, -match.dz);
+          trk = Math.abs(angleDiff(trk, dir)) > Math.PI / 2 ? dir + Math.PI : dir;
+        }
+      }
     }
     const g = this.terrain.heightAt(x, z);
     // Height above sea level. GPS height (corrected for the geoid) is preferred; pressure altitude
@@ -225,13 +255,12 @@ export class Traffic {
       if (gs >= 0.8) ac.moved = true;
     }
     const rate = a.baro_rate != null ? a.baro_rate : a.geom_rate != null ? a.geom_rate : 0;
-    // Altitude arrives in 25 ft steps (pressure) or with GPS noise; smooth it the same way.
-    if (prev && !gnd && !prev.gnd && dtIn > 0 && dtIn < 12) {
-      const predicted = prev.alt + (prev.vs + rate * FT / 60) / 2 * dtIn;
-      if (Math.abs(alt - predicted) < 150) alt = predicted + (alt - predicted) * 0.55;
-    }
+    // What each report is worth in the fit. A position is off by its own error plus the error in
+    // its time stamp, which at speed is the larger part; speed and track are measured directly.
+    const sp = (coarse ? POS_ERR_COARSE : POS_ERR) + gs * (coarse ? TIME_ERR_COARSE : TIME_ERR);
+    const sv = coarse ? VEL_ERR_COARSE : gnd ? VEL_ERR_GROUND : VEL_ERR;
     const s = { t: a.tp, x, z, alt, g, gnd, gs, trk, hdg, vs: gnd ? 0 : rate * FT / 60,
-      vx: gs * Math.sin(trk), vz: -gs * Math.cos(trk) };
+      vx: gs * Math.sin(trk), vz: -gs * Math.cos(trk), wp: 1 / (sp * sp), wv: 1 / (sv * sv), m: match };
 
     if (prev) {
       const dt = (s.t - prev.t) / 1000;
@@ -257,14 +286,55 @@ export class Traffic {
     // Keep what is on screen continuous when a late report changes the predicted path.
     const T = this.renderTime();
     const before = ac.shown ? this.evaluate(ac, T, this.tmpA) : null;
+    if (prev) this.alongTaxiway(ac, prev, s);
     ac.samples.push(s);
-    while (ac.samples.length > 3 && ac.samples[1].t < T - 5000) ac.samples.shift();
+    // The fit looks back a few reports and forward as far as reports are normally known. A report
+    // that arrives further ahead than that joins the fit with no weight at first, so nothing moves
+    // when it arrives; one that arrives later than usual shifts the path, and the shift is worked
+    // off below.
+    if (prev) ac.gap += (clamp(dtIn, 0.5, 8) - ac.gap) * 0.25;
+    const lead = (s.t - T) / 1000;
+    ac.lead = lead < ac.lead ? lead : ac.lead + (lead - ac.lead) * 0.1;
+    ac.back = gnd ? clamp(ac.gap * BACK_REPORTS, 5, 9) : clamp(ac.gap * BACK_REPORTS, BACK_MIN_S, BACK_MAX_S);
+    ac.ahead = clamp(ac.lead, AHEAD_MIN_S, ac.back);
+    while (ac.samples.length > 3 && ac.samples[1].t < T - BACK_MAX_S * 1000) ac.samples.shift();
     if (before) {
       const bx = before.x, bz = before.z, ba = before.alt;
       const after = this.evaluate(ac, T, this.tmpA);
       ac.ox += bx - after.x; ac.oz += bz - after.z; ac.oa += ba - after.alt;
       // The difference is worked off gently in update(); only one too large to catch up with is dropped.
       if (Math.hypot(ac.ox, ac.oz) > Math.max(60, s.gs * 9)) { ac.ox = ac.oz = ac.oa = 0; }
+    }
+  }
+
+  // Between two reports on the ground the aircraft did not go straight across the grass: it went
+  // round by the taxiways. Find that route on the centreline network and add points along it, so
+  // the path drawn between the two reports follows the pavement. The added points take their time
+  // from the distance along the route, at a speed changing evenly from one report to the next.
+  alongTaxiway(ac, prev, s) {
+    if (!prev.m || !s.m || !this.net) return;
+    const dt = (s.t - prev.t) / 1000;
+    const direct = Math.hypot(s.x - prev.x, s.z - prev.z);
+    if (dt < 1.5 || dt > 90 || direct < 12) return;
+    const r = this.net.route(prev.m, s.m, direct * 1.6 + 40);
+    // No route that short means one of the two reports was matched to the wrong line; and on a
+    // straight stretch there is nothing to add.
+    if (!r || r.len - direct < 0.5) return;
+    const n = clamp(Math.round(r.len / 12), 1, 16);
+    const v0 = prev.gs, v1 = s.gs, mean = (v0 + v1) / 2;
+    const reversed = Math.abs(angleDiff(s.hdg, s.trk)) > Math.PI / 2;      // being pushed back
+    let seg = 0;
+    for (let k = 1; k <= n; k++) {
+      const u = k / (n + 1);
+      const d = (mean > 0.5 ? (v0 * u + (v1 - v0) * u * u / 2) / mean : u) * r.len;
+      while (seg < r.pts.length - 2 && r.pts[seg + 1][2] < d) seg++;
+      const p = r.pts[seg], q = r.pts[seg + 1], l = q[2] - p[2], f = clamp((d - p[2]) / l, 0, 1);
+      const dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l;
+      const x = p[0] + (q[0] - p[0]) * f, z = p[1] + (q[1] - p[1]) * f;
+      const gs = (mean > 0.5 ? lerp(v0, v1, u) / mean : 1) * r.len / dt;
+      const trk = Math.atan2(dx, -dz), g = this.terrain.heightAt(x, z);
+      ac.samples.push({ t: prev.t + u * dt * 1000, x, z, alt: g, g, gnd: true, gs, trk, hdg: reversed ? trk + Math.PI : trk, vs: 0,
+        vx: gs * dx, vz: gs * dz, wp: s.wp, wv: s.wv, m: null });
     }
   }
 
@@ -291,38 +361,88 @@ export class Traffic {
     return s.alt - this.altBias * w;
   }
 
-  tmpA = { x: 0, z: 0, alt: 0, hdg: 0, gs: 0, vs: 0, turn: 0, gnd: 0 };
+  tmpA = { x: 0, z: 0, alt: 0, hdg: 0, dir: 0, speed: 0, gs: 0, vs: 0, turn: 0, gnd: 0 };
 
+  // Where the aircraft is at time T: interpolation and smoothing in one step.
+  //
+  // Around T the path is taken to be a short arc, position = c0 + c1 τ + c2 τ² with τ the time from
+  // T, and the arc is fitted by weighted least squares to the reports near T: their positions, and
+  // their speed and track as the arc's slope at that moment. Reports count for less the further
+  // they are from T, down to nothing at the edge of the window, so as T moves on the answer changes
+  // gradually: no report is passed through exactly and none makes a corner. c0 is the position,
+  // c1 the velocity (so the nose follows the path actually drawn) and c2 the turn.
+  // Height is fitted the same way from altitude and climb rate.
   evaluate(ac, T, out) {
-    const s = ac.samples;
-    let i = s.length - 1;
-    while (i > 0 && s[i].t > T) i--;
-    const a = s[i];
-    if (i < s.length - 1 && T >= a.t) {
-      const b = s[i + 1];
-      const dt = (b.t - a.t) / 1000;
-      const u = (T - a.t) / (b.t - a.t);
-      if (dt > 20 || a.gs < 5 || b.gs < 5) {
-        out.x = lerp(a.x, b.x, u); out.z = lerp(a.z, b.z, u);
-      } else {
-        const u2 = u * u, u3 = u2 * u;
-        const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
-        out.x = h00 * a.x + h10 * dt * a.vx + h01 * b.x + h11 * dt * b.vx;
-        out.z = h00 * a.z + h10 * dt * a.vz + h01 * b.z + h11 * dt * b.vz;
-      }
-      out.alt = lerp(this.effAlt(a), this.effAlt(b), u);
-      out.hdg = lerpAngle(a.hdg, b.hdg, u);
-      out.gs = lerp(a.gs, b.gs, u);
-      out.vs = lerp(a.vs, b.vs, u);
-      out.turn = a.gnd || b.gnd || dt > 12 ? 0 : angleDiff(a.trk, b.trk) / dt;
-      out.gnd = lerp(a.gnd ? 1 : 0, b.gnd ? 1 : 0, u);
-    } else {
-      // Past the newest report: coast along the last known velocity for a few seconds.
-      let te = clamp((T - a.t) / 1000, 0, a.gnd ? 5 : 20);
-      if (a.gs < 1) te = 0;
-      out.x = a.x + a.vx * te; out.z = a.z + a.vz * te;
-      out.alt = this.effAlt(a) + (a.gnd ? 0 : a.vs * Math.min(te, 8));
-      out.hdg = a.hdg; out.gs = a.gs; out.vs = a.vs; out.turn = 0; out.gnd = a.gnd ? 1 : 0;
+    const s = ac.samples, n = s.length, last = s[n - 1];
+    const Tc = Math.min(T, last.t);
+    let i = n - 1;
+    while (i > 0 && s[i].t > Tc) i--;
+    const a = s[i], b = s[Math.min(i + 1, n - 1)];
+    const u = b === a ? 0 : clamp((Tc - a.t) / (b.t - a.t), 0, 1);
+    const back = ac.back, ahead = ac.ahead, refAlt = this.effAlt(last);
+    const fade = u * u * (3 - 2 * u);
+    let a00 = 0, a01 = 0, a02 = 0, a11 = 0, a12 = 0, a22 = 0.02;      // the small start value keeps a lone report solvable
+    let e00 = 0, e01 = 0, e02 = 0, e11 = 0, e12 = 0, e22 = 0.02;
+    let x0 = 0, x1 = 0, x2 = 0, z0 = 0, z1 = 0, z2 = 0, h0 = 0, h1 = 0, h2 = 0;
+    for (let j = n - 1; j >= 0; j--) {
+      const p = s[j], tau = (p.t - Tc) / 1000;
+      const q = tau < 0 ? tau / back : tau / ahead;
+      if (q <= -1 && j < i) break;
+      let k = q > -1 && q < 1 ? 1 - q * q : 0;
+      k *= k * k;
+      // The two reports either side of T always count, more the nearer T is to them, so that
+      // sparse reports are bridged by fading from one report's course to the next one's.
+      if (p === a) k += BRIDGE * (1 - fade);
+      if (p === b) k += BRIDGE * fade;
+      if (k === 0) continue;
+      const t2 = tau * tau, t3 = t2 * tau, t4 = t2 * t2;
+      let wp = p.wp * k, wv = p.wv * k;
+      a00 += wp; a01 += wp * tau; a02 += wp * t2;
+      a11 += wp * t2 + wv; a12 += wp * t3 + 2 * wv * tau; a22 += wp * t4 + 4 * wv * t2;
+      const px = p.x - last.x, pz = p.z - last.z, ph = this.effAlt(p) - refAlt;
+      x0 += wp * px; x1 += wp * px * tau + wv * p.vx; x2 += wp * px * t2 + 2 * wv * tau * p.vx;
+      z0 += wp * pz; z1 += wp * pz * tau + wv * p.vz; z2 += wp * pz * t2 + 2 * wv * tau * p.vz;
+      wp = ALT_W * k; wv = RATE_W * k;
+      e00 += wp; e01 += wp * tau; e02 += wp * t2;
+      e11 += wp * t2 + wv; e12 += wp * t3 + 2 * wv * tau; e22 += wp * t4 + 4 * wv * t2;
+      h0 += wp * ph; h1 += wp * ph * tau + wv * p.vs; h2 += wp * ph * t2 + 2 * wv * tau * p.vs;
+    }
+    const i00 = a11 * a22 - a12 * a12, i01 = a02 * a12 - a01 * a22, i02 = a01 * a12 - a02 * a11;
+    const i11 = a00 * a22 - a02 * a02, i12 = a01 * a02 - a00 * a12, i22 = a00 * a11 - a01 * a01;
+    const det = a00 * i00 + a01 * i01 + a02 * i02;
+    const vx = (i01 * x0 + i11 * x1 + i12 * x2) / det, vz = (i01 * z0 + i11 * z1 + i12 * z2) / det;
+    const ax = 2 * (i02 * x0 + i12 * x1 + i22 * x2) / det, az = 2 * (i02 * z0 + i12 * z1 + i22 * z2) / det;
+    out.x = last.x + (i00 * x0 + i01 * x1 + i02 * x2) / det;
+    out.z = last.z + (i00 * z0 + i01 * z1 + i02 * z2) / det;
+    const j00 = e11 * e22 - e12 * e12, j01 = e02 * e12 - e01 * e22, j02 = e01 * e12 - e02 * e11;
+    const j11 = e00 * e22 - e02 * e02, j12 = e01 * e02 - e00 * e12;
+    const det2 = e00 * j00 + e01 * j01 + e02 * j02;
+    out.alt = refAlt + (j00 * h0 + j01 * h1 + j02 * h2) / det2;
+    out.gnd = lerp(a.gnd ? 1 : 0, b.gnd ? 1 : 0, u);
+    out.gs = lerp(a.gs, b.gs, u);
+    out.vs = a.gnd && b.gnd ? 0 : (j01 * h0 + j11 * h1 + j12 * h2) / det2;
+    // The nose points along the path being drawn (or straight back along it during a pushback),
+    // except at a crawl, where the direction of so little movement says nothing and the reported
+    // heading stands.
+    const speed = Math.hypot(vx, vz);
+    let hdg = lerpAngle(a.hdg, b.hdg, u);
+    if (speed > 1) {
+      let dir = Math.atan2(vx, -vz);
+      if (out.gnd > 0.5 && Math.abs(angleDiff(hdg, dir)) > Math.PI / 2) dir += Math.PI;
+      const w = clamp((speed - 1) / 2.5, 0, 1);
+      hdg += angleDiff(hdg, dir) * w * w * (3 - 2 * w);
+    }
+    out.hdg = hdg;
+    out.dir = speed > 0.5 ? Math.atan2(vx, -vz) : hdg;
+    out.speed = speed;
+    out.turn = a.gnd || b.gnd || speed < 15 ? 0 : (vx * az - vz * ax) / (speed * speed);
+    if (T > last.t) {
+      // Past the newest report: coast along the fitted velocity for a few seconds.
+      let te = clamp((T - last.t) / 1000, 0, last.gnd ? 5 : 20);
+      if (last.gs < 1) te = 0;
+      out.x += vx * te; out.z += vz * te;
+      if (!last.gnd) out.alt += out.vs * Math.min(te, 8);
+      out.turn = 0;
     }
     return out;
   }
@@ -375,7 +495,8 @@ export class Traffic {
       hex: a.hex, info: {}, samples: [], obj: built.group, model: m, livery: built.livery, gear: built.gear,
       label, el, trail, shadow, nav, strobe, heard: 0, shown: false,
       pos: new THREE.Vector3(), hdg: 0, pitch: 0, bank: 0, agl: 0, gs: 0, vs: 0, gnd: false, scale: 1,
-      ox: 0, oz: 0, oa: 0, trailN: 0, trailT: 0, labelT: 0, phase: 'other', distNm: 0, parkedSince: 0,
+      gap: (this.backend.pollMs || 2000) / 1000, lead: BACK_MIN_S, back: BACK_MIN_S, ahead: AHEAD_MIN_S,
+      ox: 0, oz: 0, oa: 0, sx: 0, sz: 0, trailN: 0, trailT: 0, labelT: 0, phase: 'other', distNm: 0, parkedSince: 0,
       hifi: null, hifiLights: null,      // [hifi]
     };
     this.map.set(a.hex, ac);
@@ -453,7 +574,21 @@ export class Traffic {
         ac.ox *= f; ac.oz *= f;
       }
       ac.oa *= Math.exp(-dt / 2);
-      const x = e.x + ac.ox, z = e.z + ac.oz;
+      let x = e.x + ac.ox, z = e.z + ac.oz;
+      // A taxiing aircraft is held on the centreline it is following. The fitted path rounds a turn
+      // a little inside the painted line, and this brings it back; the correction is eased so that
+      // changing from one line to the next at a junction is a glide, not a step.
+      let tx = 0, tz = 0;
+      if (this.net && e.gnd > 0.5 && e.speed > 1.5) {
+        const m = this.net.snap(x, z, e.dir, e.speed, 0.8);
+        if (m) {
+          const f = clamp((m.d / m.tol - 0.6) / 0.4, 0, 1), pull = 1 - f * f * (3 - 2 * f);
+          tx = (m.x - x) * pull; tz = (m.z - z) * pull;
+        }
+      }
+      const hold = 1 - Math.exp(-dt / 0.5);
+      ac.sx += (tx - ac.sx) * hold; ac.sz += (tz - ac.sz) * hold;
+      x += ac.sx; z += ac.sz;
       const terr = this.terrain.heightAt(x, z);
       const wheels = Math.max(e.alt + ac.oa, terr);
       ac.agl = wheels - terr;
@@ -468,7 +603,7 @@ export class Traffic {
 
       if (!ac.shown) { ac.hdg = e.hdg; ac.shown = true; }
       const k = 1 - Math.exp(-dt / 0.35);
-      ac.hdg += angleDiff(ac.hdg, e.hdg) * k;
+      ac.hdg += angleDiff(ac.hdg, e.hdg) * (e.gnd > 0.5 ? 1 - Math.exp(-dt / 0.6) : k);
       const airborne = ac.agl > 2;
       const bankT = airborne ? clamp(Math.atan(e.gs * e.turn / 9.81), -0.6, 0.6) : 0;
       const pitchT = airborne ? clamp(Math.atan2(e.vs, Math.max(e.gs, 25)) + (e.gs < 100 ? 0.055 : 0.025), -0.35, 0.4) : 0;
