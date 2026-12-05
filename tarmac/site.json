@@ -12,11 +12,7 @@
   "KSEA",
   "KBOS",
   "KPHX",
-  "KLAS",
-  "EGLL",
-  "EHAM",
-  "LFPG",
-  "EDDF"
+  "KLAS"
  ],
  "relay": "https://tarmac-api.yutianpang.com/api",
  "recordings": [
@@ -28,11 +24,7 @@
   "KDFW",
   "KDEN",
   "KSEA",
-  "KLAS",
-  "EGLL",
-  "EHAM",
-  "LFPG",
-  "EDDF"
+  "KLAS"
  ],
  "faa": [
   "KAUS",
@@ -52,7 +44,8 @@
  "swim": [
   "KDFW",
   "KSFO",
-  "KLAX"
+  "KLAX",
+  "KATL"
  ],
  "home": {
   "label": "Yutian Pang",

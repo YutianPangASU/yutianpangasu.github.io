@@ -15,12 +15,10 @@ const textures = new Map();               // file -> { state, tex }
 const materials = new Map();
 const loader = new THREE.TextureLoader();
 
-// What to show when an airline has no livery for an airframe. A blank white model says less about
-// who is flying than the code-drawn shape with its airline-coloured tail, so for airlines that
-// aircraft.js has colours for, the detailed model is declined and the code-drawn one stays.
-// Operators aircraft.js does not know get the white model either way. Set true to always prefer
-// the detailed model, blank or not.
-const BLANK_FOR_KNOWN_AIRLINES = false;
+// What to show when an airline has no livery for an airframe: the neutral white paint with the fin
+// in the airline's colour (the same colours aircraft.js gives the code-drawn shapes), so every
+// detailed aircraft still says who is flying it. Operators aircraft.js does not know stay white.
+const HOUSE_PAINT = true;
 
 // Operators flying under a larger airline's colours.
 const PAINTED_AS = { ENY: 'AAL', JIA: 'AAL', PDT: 'AAL', EDV: 'DAL', ASH: 'UAL', GJS: 'UAL', QXE: 'ASA', ROU: 'ACA', JZA: 'ACA' };
@@ -33,7 +31,7 @@ function loadIndex() {
 }
 
 // Which model and livery an aircraft would get: { id, livery, files }, or null when there is no
-// model for the type or (see BLANK_FOR_KNOWN_AIRLINES) the code-drawn shape serves it better.
+// model for the type or the airframe has no neutral paint to fall back on.
 export function hifiFor(info) {
   if (indexState === 0) loadIndex();
   if (indexState !== 2 || !info) return null;
@@ -50,8 +48,9 @@ export function hifiFor(info) {
   }
   const liveries = index.airframes[id].liveries || {};
   if (!liveries[livery]) return null;                    // some airframes have no neutral paint at all
-  if (livery === 'default' && !BLANK_FOR_KNOWN_AIRLINES && liveryFor(info).name) return null;
-  return { id, livery, files: liveries[livery] || {}, key: `${id}|${livery}|${regOf(info)}` };
+  const house = livery === 'default' ? liveryFor(info) : null;
+  const tint = house && house.name && HOUSE_PAINT ? house.tail : null;
+  return { id, livery, tint, files: liveries[livery] || {}, key: `${id}|${livery}|${tint || ''}|${regOf(info)}` };
 }
 
 // ---------------------------------------------------------------- registration decals
@@ -181,10 +180,32 @@ function wantAirframe(id) {
     airframes.set(id, a);
     fetch(new URL(index.airframes[id].file, BASE))
       .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-      .then(buf => { Object.assign(a, parse(buf)); a.state = 2; })
+      .then(buf => { Object.assign(a, parse(buf)); a.fin = finRegion(a.parts); a.state = 2; })
       .catch(e => { a.state = 3; console.warn(`Tarmac: detailed model ${id} unavailable (${e.message}); using the simple shape`); });
   }
   return a;
+}
+
+// Where the fin is, for house paint: above the top of the forward fuselage, in the rear part of
+// the airframe, on the centreline. Returns [min height, min z, max |x|] in model coordinates
+// (nose toward -z), or null when the painted parts cannot be measured.
+function finRegion(parts) {
+  let z0 = Infinity, z1 = -Infinity;
+  const painted = parts.filter(p => p.def.tex && p.def.tex.startsWith('livery:'));
+  for (const p of painted) {
+    const a = p.geom.attributes.position.array;
+    for (let i = 2; i < a.length; i += 3) { if (a[i] < z0) z0 = a[i]; if (a[i] > z1) z1 = a[i]; }
+  }
+  if (!(z1 > z0)) return null;
+  const len = z1 - z0;
+  let top = -Infinity;
+  for (const p of painted) {
+    const a = p.geom.attributes.position.array;
+    for (let i = 0; i < a.length; i += 3) {
+      if (a[i + 2] > z0 + len * 0.15 && a[i + 2] < z0 + len * 0.45 && Math.abs(a[i]) < 0.6 && a[i + 1] > top) top = a[i + 1];
+    }
+  }
+  return top > -Infinity ? [top + 0.25, z0 + len * 0.62, 1.1] : null;
 }
 
 function wantTexture(file) {
@@ -202,8 +223,8 @@ function wantTexture(file) {
   return t;
 }
 
-function material(def, file) {
-  const key = `${file || ''}|${def.color ? def.color.join(',') : 'v'}|${def.glass ? 'g' : ''}${def.two ? '2' : ''}`;
+function material(def, file, tint, fin) {
+  const key = `${file || ''}|${def.color ? def.color.join(',') : 'v'}|${def.glass ? 'g' : ''}${def.two ? '2' : ''}|${tint ? tint + fin.join(',') : ''}`;
   let m = materials.get(key);
   if (!m) {
     // Same lighting model as the code-drawn airframes (aircraft.js lambert()), so day, dusk and night match.
@@ -212,6 +233,23 @@ function material(def, file) {
     if (file) m.map = textures.get(file).tex;
     // Window panes lie flush with the skin around them; draw them a hair behind so the two do not flicker.
     if (def.glass) { m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 4; }
+    if (tint) {
+      // House paint: colour the fin, fading in over the first 40 cm above the fuselage.
+      const uniforms = { uTint: { value: new THREE.Color(tint) }, uFin: { value: new THREE.Vector3(fin[0], fin[1], fin[2]) } };
+      m.customProgramCacheKey = () => 'tarmac-house-paint';
+      m.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vModelPos;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvModelPos = position;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 uTint;\nuniform vec3 uFin;\nvarying vec3 vModelPos;')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+  if (vModelPos.z > uFin.y && abs(vModelPos.x) < uFin.z) {
+    diffuseColor.rgb = mix(diffuseColor.rgb, uTint, 0.94 * smoothstep(uFin.x, uFin.x + 0.4, vModelPos.y));
+  }`);
+      };
+    }
     materials.set(key, m);
   }
   return m;
@@ -246,7 +284,8 @@ export function hifiObject(info) {
   group.name = 'hifi';
   const gear = [];
   for (const p of a.parts) {
-    const mesh = new THREE.Mesh(p.geom, material(p.def, fileOf(p.def)));
+    const painted = h.tint && a.fin && p.def.tex && p.def.tex.startsWith('livery:');
+    const mesh = new THREE.Mesh(p.geom, painted ? material(p.def, fileOf(p.def), h.tint, a.fin) : material(p.def, fileOf(p.def)));
     mesh.renderOrder = 2;
     if (p.def.gear) gear.push(mesh);
     group.add(mesh);

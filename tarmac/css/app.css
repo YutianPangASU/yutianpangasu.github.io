@@ -197,3 +197,5 @@ dialog button { padding: 7px 16px; border: 1px solid var(--line); border-radius:
 @media (prefers-reduced-motion: reduce) {
   #loading, #loading .mark.big { transition: none; animation: none; }
 }
+
+#audio .streams { max-height: 34vh; overflow-y: auto; }

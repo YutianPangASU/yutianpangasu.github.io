@@ -15,9 +15,7 @@ const PRESETS = [
   ['KORD', "Chicago O'Hare"], ['KATL', 'Atlanta'], ['KDFW', 'Dallas/Fort Worth'], ['KDEN', 'Denver'],
   ['KSEA', 'Seattle-Tacoma'], ['KBOS', 'Boston'], ['KLAS', 'Las Vegas'], ['KPHX', 'Phoenix'], ['KMIA', 'Miami'],
   ['KEWR', 'Newark'], ['KLGA', 'LaGuardia'], ['KIAH', 'Houston Intercontinental'], ['KDCA', 'Washington National'],
-  ['KSAN', 'San Diego'], ['PHNL', 'Honolulu'], ['CYYZ', 'Toronto Pearson'], ['EGLL', 'London Heathrow'],
-  ['EDDF', 'Frankfurt'], ['EDDM', 'Munich'], ['EHAM', 'Amsterdam Schiphol'], ['LFPG', 'Paris Charles de Gaulle'], ['RJTT', 'Tokyo Haneda'],
-  ['VHHH', 'Hong Kong'], ['YSSY', 'Sydney'],
+  ['KSAN', 'San Diego'], ['PHNL', 'Honolulu'],
 ];
 
 const $ = id => document.getElementById(id);

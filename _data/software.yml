@@ -36,5 +36,5 @@
   url: /tarmac/
   button: "Open the live demo"
   button_zh: "打开实时演示"
-  note: "The demo covers major airports in the United States and Europe and works best on a computer. When the live feed cannot be reached it plays a short recording and says so. It is for interest only, not for navigation."
-  note_zh: "演示包含美国和欧洲的主要机场，界面为英文，建议在电脑上打开。实时数据无法连接时会播放一段录制的航班并注明。在中国大陆访问时，部分影像和数据可能加载较慢。内容仅供浏览，不可用于导航。"
+  note: "The demo covers twelve major airports in the United States and works best on a computer. When the live feed cannot be reached it plays a short recording and says so. It is for interest only, not for navigation."
+  note_zh: "演示包含美国的十二个主要机场，界面为英文，建议在电脑上打开。实时数据无法连接时会播放一段录制的航班并注明。在中国大陆访问时，部分影像和数据可能加载较慢。内容仅供浏览，不可用于导航。"
