@@ -259,3 +259,15 @@ dialog button:hover { border-color: var(--brass); color: var(--brass); }
   font: 500 11px/1 var(--mono); letter-spacing: .16em; color: var(--text); text-shadow: 0 1px 8px rgba(0, 0, 0, .9); }
 .ap-pin i { width: 8px; height: 8px; border-radius: 50%; background: var(--brass);
   box-shadow: 0 0 0 4px rgba(255, 255, 255, .12), 0 0 14px 2px var(--brass); }
+button.ap-pin.other { pointer-events: auto; cursor: pointer; background: none; border: 0; padding: 7px 10px 7px 0; }
+.ap-pin.other i { background: rgba(10, 14, 20, .55); border: 1.5px solid var(--brass); box-shadow: none; box-sizing: border-box; transition: background .15s; }
+.ap-pin.other b { font-weight: 500; color: var(--soft); transition: color .15s; }
+.ap-pin.other span { display: none; letter-spacing: .04em; color: var(--text); }
+.ap-pin.other:hover i, .ap-pin.other:focus-visible i { background: var(--brass); }
+.ap-pin.other:hover b, .ap-pin.other:focus-visible b { color: var(--text); }
+.ap-pin.other:hover span, .ap-pin.other:focus-visible span { display: inline; }
+.ap-pin.other:hover { z-index: 100000 !important; }
+
+/* In the cockpit the side panels step aside so the windows and instruments are clear */
+#traffic, #weather, #detail { transition: opacity .25s; }
+body.in-cockpit #traffic, body.in-cockpit #weather, body.in-cockpit #detail { opacity: 0; pointer-events: none; }

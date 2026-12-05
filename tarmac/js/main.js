@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from '../lib/CSS2DRenderer.js';
-import { Projection } from './geo.js';
+import { Cockpit } from './cockpit.js';
+import { Projection, EARTH_R } from './geo.js';
 import { Terrain } from './terrain.js';
 import { buildAirport } from './airport.js';
 import { Traffic } from './traffic.js';
@@ -10,12 +11,17 @@ import { AtcAudio } from './audio.js';
 import { createBackend } from './backend.js';
 import { renderWeather, initList, renderList, renderDetail, renderClock, renderFeed } from './ui.js';
 
+// Code, name, latitude, longitude. The position puts the airport's pin on the globe.
 const PRESETS = [
-  ['KAUS', 'Austin-Bergstrom'], ['KSFO', 'San Francisco'], ['KJFK', 'New York JFK'], ['KLAX', 'Los Angeles'],
-  ['KORD', "Chicago O'Hare"], ['KATL', 'Atlanta'], ['KDFW', 'Dallas/Fort Worth'], ['KDEN', 'Denver'],
-  ['KSEA', 'Seattle-Tacoma'], ['KBOS', 'Boston'], ['KLAS', 'Las Vegas'], ['KPHX', 'Phoenix'], ['KMIA', 'Miami'],
-  ['KEWR', 'Newark'], ['KLGA', 'LaGuardia'], ['KIAH', 'Houston Intercontinental'], ['KDCA', 'Washington National'],
-  ['KSAN', 'San Diego'], ['PHNL', 'Honolulu'],
+  ['KAUS', 'Austin-Bergstrom', 30.1945, -97.6699], ['KSFO', 'San Francisco', 37.6189, -122.375],
+  ['KJFK', 'New York JFK', 40.6398, -73.7789], ['KLAX', 'Los Angeles', 33.9425, -118.4081],
+  ['KORD', "Chicago O'Hare", 41.9786, -87.9048], ['KATL', 'Atlanta', 33.6367, -84.4281],
+  ['KDFW', 'Dallas/Fort Worth', 32.8968, -97.038], ['KDEN', 'Denver', 39.8617, -104.6731],
+  ['KSEA', 'Seattle-Tacoma', 47.449, -122.3093], ['KBOS', 'Boston', 42.3643, -71.0052],
+  ['KLAS', 'Las Vegas', 36.0801, -115.1522], ['KPHX', 'Phoenix', 33.4343, -112.0116], ['KMIA', 'Miami', 25.7932, -80.2906],
+  ['KEWR', 'Newark', 40.6925, -74.1687], ['KLGA', 'LaGuardia', 40.7772, -73.8726],
+  ['KIAH', 'Houston Intercontinental', 29.9844, -95.3414], ['KDCA', 'Washington National', 38.8521, -77.0377],
+  ['KSAN', 'San Diego', 32.7336, -117.1897], ['PHNL', 'Honolulu', 21.3187, -157.9225],
 ];
 
 const $ = id => document.getElementById(id);
@@ -39,7 +45,16 @@ async function boot() {
   $('airport-select').innerHTML = (withSwim.length
     ? `<optgroup label="With FAA surface radar (SWIM)">${withSwim.map(option).join('')}</optgroup><optgroup label="Volunteer ADS-B feeds">${others.map(option).join('')}</optgroup>`
     : presets.map(option).join(''));
-  $('airport-select').addEventListener('change', e => { location.hash = e.target.value; location.reload(); });
+  // Changing airport rebuilds the scene around the new one. If the view is out at the globe when
+  // that happens, the next airport opens from the same height and the camera descends to it.
+  let viewDistance = () => 0;
+  const travel = code => {
+    const d = viewDistance();
+    if (d > 250000) sessionStorage.setItem('tarmac.arrive', String(Math.round(d)));
+    location.hash = code;
+    location.reload();
+  };
+  $('airport-select').addEventListener('change', e => travel(e.target.value));
   $('airport-list').innerHTML = presets.map(p => `<option value="${p[0]}">${p[1]}${swim.has(p[0]) ? ' · FAA SWIM' : ''}</option>`).join('');
   // The hosted copy offers a fixed list; the local viewer also takes any ICAO code typed in.
   if (backend.airports) { $('airport-input').hidden = true; $('airport-form').querySelector('button').hidden = true; }
@@ -53,8 +68,7 @@ async function boot() {
     e.preventDefault();
     const v = $('airport-input').value.trim().toUpperCase();
     if (!/^[A-Z0-9]{3,4}$/.test(v)) return;
-    location.hash = v;
-    location.reload();
+    travel(v);
   });
   window.addEventListener('hashchange', () => location.reload());
 
@@ -116,6 +130,7 @@ async function boot() {
   rig.setTower({ x: 150, z: 150, y: terrain.heightAt(150, 150) + 50 });
   const audio = new AtcAudio({ icao, configured: (cfg.audio || {})[icao] });
   let airport = null;
+  const cockpit = new Cockpit();
 
   // From far enough out the airfield is a speck: a pin marks where it is on the globe.
   const pinEl = document.createElement('div');
@@ -127,6 +142,36 @@ async function boot() {
   pin.position.set(0, meta.elev, 0);
   pin.visible = false;
   scene.add(pin);
+
+  // The other airports on offer are pinned on the globe too; a click travels there.
+  const globeCentre = new THREE.Vector3(0, -EARTH_R, 0), toPin = new THREE.Vector3(), toCam = new THREE.Vector3();
+  const otherPins = presets.filter(p => p[0] !== icao).map(p => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'ap-pin other';
+    el.innerHTML = '<i></i><b></b><span></span>';
+    el.children[1].textContent = p[0];
+    el.children[2].textContent = p[1] + (swim.has(p[0]) ? ' · FAA SWIM' : '');
+    el.title = `Go to ${p[1]}`;
+    el.addEventListener('pointerdown', e => e.stopPropagation());
+    el.addEventListener('click', () => travel(p[0]));
+    const o = new CSS2DObject(el);
+    o.center.set(0, 0.5);
+    terrain.globePoint(proj.x(p[3]), 0, proj.z(p[2]), o.position);
+    o.visible = false;
+    scene.add(o);
+    return o;
+  });
+  viewDistance = () => camera.position.length();
+
+  // Arriving from another airport's globe view: start at that height, descend once loaded.
+  const arrive = +sessionStorage.getItem('tarmac.arrive') || 0;
+  sessionStorage.removeItem('tarmac.arrive');
+  if (arrive > 250000) {
+    const d = Math.min(arrive, 6e6);
+    rig.controls.target.set(0, meta.elev, 0);
+    camera.position.set(-0.3 * d, meta.elev + 0.88 * d, 0.37 * d);
+  }
 
   const state = { buildings: true, overlay: !us, clouds: true };
   sky.onChange(s => {
@@ -176,6 +221,8 @@ async function boot() {
   // ------------------------------------------------------------ UI wiring
   const modeButtons = [...document.querySelectorAll('#mode-seg button')];
   const syncMode = () => {
+    document.body.classList.toggle('in-cockpit', rig.mode === 'cockpit');   // clears the side panels off the windows
+    if (rig.mode !== 'cockpit') cockpit.showTags(traffic);
     const has = !!traffic.selectedAc;
     for (const b of modeButtons) {
       b.classList.toggle('on', b.dataset.mode === rig.mode);
@@ -300,6 +347,7 @@ async function boot() {
   syncMode();
   let last = performance.now(), slow = 0, frames = 0;
   $('loading').classList.add('done');
+  if (arrive > 250000) setTimeout(() => rig.home(), 900);
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -311,9 +359,24 @@ async function boot() {
     const out = camera.position.length();
     traffic.group.visible = out < 450000;
     pin.visible = out > 450000;
+    const globe = terrain.globeK >= 1;
+    toCam.copy(camera.position).sub(globeCentre);
+    for (const o of otherPins) {
+      // shown on the globe only, and not through it from the far side
+      o.visible = globe && toPin.copy(o.position).sub(globeCentre).dot(toCam) > EARTH_R * EARTH_R * 1.002;
+    }
     if (airport) { airport.group.visible = out < 450000; airport.lights.visible = out < 140000; }
     sky.update(dt, camera);
     renderer.render(scene, camera);
+    if (rig.mode === 'cockpit' && traffic.selectedAc) {
+      // the flight deck goes on top, with a depth buffer of its own
+      cockpit.update(now, traffic.selectedAc, traffic, rig.cockpit, camera, sky.night, icao);
+      cockpit.hideTagsBehindStructure(now, traffic, camera);
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(cockpit.scene, cockpit.camera);
+      renderer.autoClear = true;
+    }
     labelRenderer.render(scene, camera);
     frames++;
     if (now - slow > 500) {

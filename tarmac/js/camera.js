@@ -1,7 +1,7 @@
 // Camera modes: free orbit, chase a selected aircraft, sit in its cockpit, or stand in the control tower.
 import * as THREE from 'three';
 import { OrbitControls } from '../lib/OrbitControls.js';
-import { clamp, EARTH_R } from './geo.js';
+import { clamp, angleDiff, EARTH_R } from './geo.js';
 
 export class CameraRig {
   constructor({ camera, dom, terrain, traffic, fieldElev }) {
@@ -68,7 +68,7 @@ export class CameraRig {
     this.controls.enabled = mode === 'orbit' || mode === 'follow';
     const cam = this.camera;
     if (prev === 'tower' || prev === 'cockpit' || mode === 'tower' || mode === 'cockpit') {
-      cam.fov = mode === 'tower' ? 45 : mode === 'cockpit' ? 62 : 50;
+      cam.fov = mode === 'tower' ? 45 : mode === 'cockpit' ? 68 : 50;
       cam.updateProjectionMatrix();
     }
     if (mode === 'orbit') {
@@ -81,11 +81,12 @@ export class CameraRig {
       const back = new THREE.Vector3(-Math.sin(ac.hdg), 0.35, Math.cos(ac.hdg)).normalize();
       this.flyTo(ac.pos.clone().addScaledVector(back, d), ac.pos, 0.9, true);
       this.lastTarget.copy(ac.pos);
+      this.lastHdg = ac.hdg;
     } else if (mode === 'tower') {
       this.look.tracking = true;
       this.fly = null;
     } else if (mode === 'cockpit') {
-      this.cockpit.yaw = 0; this.cockpit.pitch = 0;
+      this.cockpit.yaw = 0; this.cockpit.pitch = -0.17;   // eyes a little down: horizon and panel both in view
       this.fly = null;
     }
     this.onMode(mode);
@@ -93,8 +94,13 @@ export class CameraRig {
 
   // Smoothly move the orbit camera. If `relative`, the destination rides along with the followed aircraft.
   flyTo(pos, target, seconds = 1.2, relative = false) {
-    this.fly = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1: pos.clone(), t1: target.clone(),
+    const f = this.fly = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1: pos.clone(), t1: target.clone(),
       t: 0, dur: seconds, relative, ref: target.clone() };
+    // Across a large change of distance (down from the globe, say) the zoom is made even to the
+    // eye: the distance shrinks by a constant factor per second, with time allowed in proportion.
+    const l0 = f.p0.distanceTo(f.t0), l1 = f.p1.distanceTo(f.t1);
+    const steps = Math.abs(Math.log(Math.max(l0, 1) / Math.max(l1, 1)));
+    if (steps > 2) { f.log = [Math.log(l0), Math.log(l1)]; f.dur = seconds + 0.5 * steps; }
   }
 
   home() {
@@ -116,17 +122,29 @@ export class CameraRig {
       if (this.mode === 'follow') {
         const delta = ac.pos.clone().sub(this.lastTarget);
         this.lastTarget.copy(ac.pos);
+        // Stay behind the tail: when the aircraft turns, the camera swings round with it, keeping
+        // whatever angle the user has dragged it to.
+        const turn = angleDiff(this.lastHdg ?? ac.hdg, ac.hdg);
+        this.lastHdg = ac.hdg;
         if (this.fly) { this.fly.p1.add(delta); this.fly.t1.copy(ac.pos); } else {
           cam.position.add(delta);
           this.controls.target.copy(ac.pos);
+          if (turn && Math.abs(turn) < 0.5) {
+            const ox = cam.position.x - ac.pos.x, oz = cam.position.z - ac.pos.z, c = Math.cos(turn), s = Math.sin(turn);
+            cam.position.x = ac.pos.x + ox * c - oz * s;
+            cam.position.z = ac.pos.z + ox * s + oz * c;
+          }
         }
       }
       if (this.fly) {
         const f = this.fly;
         f.t = Math.min(1, f.t + dt / f.dur);
         const e = f.t * f.t * (3 - 2 * f.t);
-        cam.position.lerpVectors(f.p0, f.p1, e);
         this.controls.target.lerpVectors(f.t0, f.t1, e);
+        if (f.log) {
+          const a = f.p0.clone().sub(f.t0).normalize(), b = f.p1.clone().sub(f.t1).normalize();
+          cam.position.copy(a.lerp(b, e).normalize()).multiplyScalar(Math.exp(f.log[0] + (f.log[1] - f.log[0]) * e)).add(this.controls.target);
+        } else cam.position.lerpVectors(f.p0, f.p1, e);
         if (f.t >= 1) this.fly = null;
       }
       this.controls.update();

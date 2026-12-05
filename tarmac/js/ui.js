@@ -136,7 +136,7 @@ export function renderDetail(traffic, rig) {
     ${route}
     <dl class="d-grid">${fields.map(f => `<dt>${f[0]}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>
     <div class="actions">
-      <button data-act="follow" class="${rig.mode === 'follow' ? 'on' : ''}">Chase</button>
+      <button data-act="follow" class="${rig.mode === 'follow' ? 'on' : ''}">Track</button>
       <button data-act="cockpit" class="${rig.mode === 'cockpit' ? 'on' : ''}">Cockpit</button>
       <button data-act="tower" class="${rig.mode === 'tower' && rig.look.tracking ? 'on' : ''}">Watch from tower</button>
     </div>`;
