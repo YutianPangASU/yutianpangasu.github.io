@@ -45,6 +45,70 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// Clouds are volumes. Each reported layer is a slab between its base and top; the fragment
+// shader walks every line of sight through the slab and adds up what it meets, so clouds have
+// sides, domed tops and flat bases, shade themselves, and can be flown around and through.
+const TILE = 6400;               // metres covered by one repeat of the noise volume
+const CLOUD_RADIUS = 34000;      // clouds are drawn out to here around the camera
+const THICKNESS = { FEW: 520, SCT: 760, BKN: 880, OVC: 520, OVX: 520 };
+
+// A repeating block of noise: red is the broad billowing shape that decides where cloud is,
+// green the finer cells that eat into its edges. Built once, on first use.
+let noiseVolume = null;
+function cloudNoise() {
+  if (noiseVolume) return noiseVolume;
+  const N = 64, data = new Uint8Array(N * N * N * 2);
+  let seed = 20240917;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const lattice = P => { const t = new Float32Array(P * P * P); for (let i = 0; i < t.length; i++) t[i] = rnd(); return t; };
+  const points = P => { const t = new Float32Array(P * P * P * 3); for (let i = 0; i < t.length; i++) t[i] = rnd(); return t; };
+  const value = (t, P, x, y, z) => {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    let fx = x - xi, fy = y - yi, fz = z - zi;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); fz = fz * fz * (3 - 2 * fz);
+    const at = (a, b, c) => t[((a % P + P) % P) + P * (((b % P + P) % P) + P * ((c % P + P) % P))];
+    const l = (a, b, k) => a + (b - a) * k;
+    return l(l(l(at(xi, yi, zi), at(xi + 1, yi, zi), fx), l(at(xi, yi + 1, zi), at(xi + 1, yi + 1, zi), fx), fy),
+      l(l(at(xi, yi, zi + 1), at(xi + 1, yi, zi + 1), fx), l(at(xi, yi + 1, zi + 1), at(xi + 1, yi + 1, zi + 1), fx), fy), fz);
+  };
+  const cells = (t, P, x, y, z) => {            // distance to the nearest scattered point, 0..1
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    let best = 9;
+    for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const i = 3 * (((xi + a) % P + P) % P + P * ((((yi + b) % P + P) % P) + P * (((zi + c) % P + P) % P)));
+      const dx = xi + a + t[i] - x, dy = yi + b + t[i + 1] - y, dz = zi + c + t[i + 2] - z;
+      const d = dx * dx + dy * dy + dz * dz;
+      if (d < best) best = d;
+    }
+    return Math.min(1, Math.sqrt(best));
+  };
+  const v4 = lattice(4), v8 = lattice(8), v16 = lattice(16), w5 = points(5), w10 = points(10), w20 = points(20);
+  const shape = new Float32Array(N * N * N);
+  let o = 0;
+  for (let k = 0; k < N; k++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++, o++) {
+    const u = i / N, v = j / N, w = k / N;
+    const fbm = 0.55 * value(v4, 4, u * 4, v * 4, w * 4) + 0.28 * value(v8, 8, u * 8, v * 8, w * 8) + 0.17 * value(v16, 16, u * 16, v * 16, w * 16);
+    const r = clamp(fbm * 0.62 + (1 - cells(w5, 5, u * 5, v * 5, w * 5)) * 0.46 - 0.04, 0, 1);
+    const g = clamp((1 - cells(w10, 10, u * 10, v * 10, w * 10)) * 0.62 + (1 - cells(w20, 20, u * 20, v * 20, w * 20)) * 0.38, 0, 1);
+    shape[o] = r;
+    data[o * 2] = Math.round(r * 255);
+    data[o * 2 + 1] = Math.round(g * 255);
+  }
+  const tex = new THREE.Data3DTexture(data, N, N, N);
+  tex.format = THREE.RGFormat;
+  tex.type = THREE.UnsignedByteType;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping;
+  tex.unpackAlignment = 1;
+  tex.needsUpdate = true;
+  // The share of sky a layer covers is set by where its shape is cut off, so the cut-off for a
+  // given cover is read from the noise itself: FEW really is about a fifth of the sky.
+  const sorted = shape.slice().sort();
+  const level = cover => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor((1 - cover) * sorted.length)))];
+  noiseVolume = { tex, level };
+  return noiseVolume;
+}
+
 const cloudVert = `
 #include <common>
 #include <logdepthbuf_pars_vertex>
@@ -56,27 +120,75 @@ void main() {
   #include <logdepthbuf_vertex>
 }`;
 const cloudFrag = `
+precision highp sampler3D;
 #include <common>
 #include <logdepthbuf_pars_fragment>
-uniform vec3 color; uniform vec3 fogColor; uniform float cover; uniform float radius; uniform vec2 drift; uniform vec2 centre; uniform float seed; uniform float opacity;
+uniform sampler3D noise;
+uniform vec3 lit; uniform vec3 shade; uniform vec3 fogColor; uniform vec3 lightDir; uniform vec3 camDir;
+uniform float base; uniform float thick; uniform float level; uniform float solid; uniform float opacity;
+uniform float fogDensity; uniform float radius; uniform float seed; uniform float steps;
+uniform vec2 drift; uniform vec2 centre;
 varying vec3 vW;
-float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + seed) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);
+
+// How much cloud there is at a point, 0..1. The cheap form skips the fine detail. In clear air
+// the answer is negative, and says roughly how far away the nearest cloud is.
+float cloud(vec3 p, bool fine) {
+  float h = (p.y - base) / thick;
+  if (h <= 0.0 || h >= 1.0) return -0.02;
+  vec3 q = vec3(p.x + drift.x, p.y, p.z + drift.y) / ${TILE.toFixed(1)} + seed;
+  float s = texture(noise, q).r;
+  float core = smoothstep(level, level + 0.1, s);
+  if (core <= 0.0) return s - level;
+  // Tall in the middle of a cell, low at its rim: domed tops over a flat base.
+  float top = mix(mix(0.32, 1.0, smoothstep(level, level + 0.2, s)), 1.0, solid);
+  float d = core * smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(top * 0.55, top, h));
+  if (fine && d > 0.0) {
+    float e = texture(noise, q * 4.7 + 0.37).g;
+    d = clamp((d - (1.0 - e) * 0.5) / 0.5, 0.0, 1.0);
+  }
+  return d;
 }
-float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
+
 void main() {
-  #include <logdepthbuf_fragment>
-  vec2 p = (vW.xz + drift) / 4200.0;
-  float n = fbm(p);
-  float th = mix(0.66, 0.24, cover);
-  float a = smoothstep(th, th + 0.14, n);
-  float r = length(vW.xz - centre) / radius;
-  float edge = 1.0 - smoothstep(0.45, 1.0, r);
-  vec3 c = mix(color * (0.78 + 0.3 * n), fogColor, smoothstep(0.2, 0.95, r));
-  gl_FragColor = vec4(c, a * edge * opacity);
-  if (gl_FragColor.a < 0.01) discard;
+  vec3 ro = cameraPosition, rd = normalize(vW - ro);
+  float t0 = 0.0, t1 = radius * 1.3;
+  if (abs(rd.y) > 1e-5) {
+    float a = (base - ro.y) / rd.y, b = (base + thick - ro.y) / rd.y;
+    t0 = max(min(a, b), 0.0);
+    t1 = min(max(a, b), t1);
+  } else if (ro.y < base || ro.y > base + thick) discard;
+  if (t1 <= t0) discard;
+
+  // Short steps inside cloud, long strides across clear air; both lengthen with distance.
+  float fineStep = thick / 24.0;
+  float t = t0 + fineStep * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 sum = vec3(0.0);
+  float through = 1.0;                       // how much of what lies behind still shows
+  for (int i = 0; i < 72; i++) {
+    if (float(i) >= steps || t > t1 || through < 0.03) break;
+    vec3 p = ro + rd * t;
+    float dt = fineStep + t * 0.008;
+    float d = cloud(p, true);
+    if (d > 0.003) {
+      float h = (p.y - base) / thick;
+      // Shade: how much cloud lies between here and the sun.
+      float towardSun = max(cloud(p + lightDir * thick * 0.14, false), 0.0) + 0.7 * max(cloud(p + lightDir * thick * 0.4, false), 0.0);
+      float bright = exp(-towardSun * 2.6) * (0.42 + 0.58 * h);
+      vec3 c = mix(shade, lit, clamp(bright * 1.25, 0.0, 1.0));
+      float haze = fogDensity * t;
+      c = mix(c, fogColor, 1.0 - exp(-haze * haze));
+      float a = 1.0 - exp(-d * opacity * 0.011 * dt);
+      a *= 1.0 - smoothstep(radius * 0.72, radius, length(p.xz - centre));
+      sum += through * a * c;
+      through *= 1.0 - a;
+    } else if (d < 0.0) dt = max(dt, min(-d * 1100.0, thick * 0.9 + t * 0.03));
+    t += dt;
+  }
+  if (through > 0.985) discard;
+  gl_FragColor = vec4(sum / (1.0 - through), 1.0 - through);
+  // Depth is that of the point where the line of sight enters the layer, so anything nearer
+  // than the layer (an aircraft below it, seen from below) is drawn in front of the cloud.
+  gl_FragDepth = t0 <= 0.0 ? 0.0 : log2(1.0 + dot(rd, camDir) * t0) * logDepthBufFC * 0.5;
   #include <colorspace_fragment>
 }`;
 
@@ -111,6 +223,7 @@ export class Sky {
       side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
     }));
     this.dome.renderOrder = -100;
+    this.camDir = new THREE.Vector3(0, 0, -1);
     this.localUp = new THREE.Vector3(0, 1, 0); this.yAxis = new THREE.Vector3(0, 1, 0); this.domeInv = new THREE.Quaternion();
     this.dome.frustumCulled = false;
     scene.add(this.dome);
@@ -148,17 +261,28 @@ export class Sky {
     }
     for (const l of this.layers) { this.clouds.remove(l); l.material.dispose(); }
     this.layers = [];
-    layers.slice(0, 3).forEach((c, i) => {
+    const shown = layers.slice(0, 3).sort((a, b) => a.base - b.base);
+    shown.forEach((c, i) => {
+      const vol = cloudNoise();
+      const cover = COVER[c.cover], base = this.fieldElev + c.base * FT;
+      // A layer stops short of the one above it.
+      const room = i < shown.length - 1 ? (shown[i + 1].base - c.base) * FT - 60 : 1e9;
+      const thick = clamp(Math.min(THICKNESS[c.cover] || 600, room), 180, 1200);
+      const reach = cover >= 0.7 ? CLOUD_RADIUS * 2 : CLOUD_RADIUS;       // a deck runs on towards the horizon
       const mat = new THREE.ShaderMaterial({
         uniforms: {
-          color: { value: new THREE.Color(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) },
-          cover: { value: COVER[c.cover] }, radius: { value: 70000 }, drift: { value: this.drift },
-          centre: { value: new THREE.Vector2() }, seed: { value: i * 13.7 + 1.3 }, opacity: { value: 0.92 },
+          noise: { value: vol.tex }, lit: { value: new THREE.Color(1, 1, 1) }, shade: { value: new THREE.Color(0.5, 0.5, 0.5) },
+          fogColor: { value: new THREE.Color(1, 1, 1) }, lightDir: { value: new THREE.Vector3(0, 1, 0) }, camDir: { value: new THREE.Vector3(0, 0, -1) },
+          base: { value: base }, thick: { value: thick }, level: { value: cover >= 1 ? -1 : vol.level(cover) },
+          solid: { value: cover >= 1 ? 1 : 0 }, opacity: { value: 1 }, fogDensity: { value: 1e-5 },
+          radius: { value: reach }, seed: { value: i * 0.37 + 0.11 }, steps: { value: 56 },
+          drift: { value: this.drift }, centre: { value: new THREE.Vector2() },
         },
-        vertexShader: cloudVert, fragmentShader: cloudFrag, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: cloudVert, fragmentShader: cloudFrag, transparent: true, depthWrite: false, side: THREE.BackSide,
       });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(140000, 140000).rotateX(-Math.PI / 2), mat);
-      mesh.position.y = this.fieldElev + c.base * FT;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(reach * 2.2, thick, reach * 2.2), mat);
+      mesh.position.y = base + thick / 2;
+      mesh.userData = { cover, base, thick };
       mesh.renderOrder = 6 + i;
       mesh.frustumCulled = false;
       this.clouds.add(mesh);
@@ -193,10 +317,17 @@ export class Sky {
     this.scene.fog.color.copy(k.horizon);
     const d50 = this.visM >= 16000 ? 75000 : clamp(this.visM * 2.5, 1500, 60000);
     this.fogBase = 0.83 / d50;
-    const cloudCol = new THREE.Color(1, 1, 1).multiplyScalar(clamp(k.amb * 1.25, 0.08, 1)).lerp(k.horizon, 0.25);
+    // Sunlit cloud takes the colour of the sun (white by day, gold at a low sun); its shaded
+    // side takes that of the sky. Thick decks are greyer underneath.
+    const strength = clamp(k.amb * 1.25, 0.08, 1);
+    const lit = new THREE.Color(1, 1, 1).lerp(k.sun, sp.el / DEG < 12 ? 0.55 : 0.12).multiplyScalar(strength * 1.05);
+    const shade = new THREE.Color(1, 1, 1).multiplyScalar(strength * 0.46).lerp(k.zenith, 0.2);
     for (const l of this.layers) {
-      l.material.uniforms.color.value.copy(cloudCol);
-      l.material.uniforms.fogColor.value.copy(k.horizon);
+      const u = l.material.uniforms;
+      u.lit.value.copy(lit);
+      u.shade.value.copy(shade).multiplyScalar(l.userData.cover >= 0.7 ? 0.82 : 1);
+      u.fogColor.value.copy(k.horizon);
+      u.lightDir.value.copy(this.sunDir.y > 0.06 ? this.sunDir : new THREE.Vector3(0.2, 1, 0.1).normalize());
     }
     for (const fn of this.listeners) fn(this);
   }
@@ -222,12 +353,24 @@ export class Sky {
     this.sun.position.copy(camera.position).addScaledVector(this.sunDir.y > 0.02 ? this.sunDir : new THREE.Vector3(0, 1, 0), 1000);
     this.sun.target.position.copy(camera.position);
     this.drift.addScaledVector(this.wind, -dt);
+    // The march through the clouds is the costliest thing on screen: on a slow machine it takes
+    // fewer, longer steps.
+    this.frameS = this.frameS ? this.frameS * 0.95 + dt * 0.05 : dt;
+    if (now - (this.tuned || 0) > 1000) {
+      this.tuned = now;
+      this.cloudSteps = clamp((this.cloudSteps || 56) + (this.frameS > 0.045 ? -4 : this.frameS < 0.024 ? 3 : 0), 24, 72);
+    }
+    camera.getWorldDirection(this.camDir);
     for (const l of this.layers) {
+      const u = l.material.uniforms;
       l.position.x = camera.position.x; l.position.z = camera.position.z;
-      l.material.uniforms.centre.value.set(camera.position.x, camera.position.z);
-      // Seen from above, a cloud deck thins out so it never hides the airfield completely.
-      const above = clamp((camera.position.y - l.position.y) / 400, 0, 1);
-      l.material.uniforms.opacity.value = (0.92 - 0.62 * above) * clamp(1.5 - alt / 100000, 0, 1);
+      u.centre.value.set(camera.position.x, camera.position.z);
+      u.camDir.value.copy(this.camDir);
+      u.fogDensity.value = this.scene.fog.density;
+      u.steps.value = this.cloudSteps;
+      // Seen from above, a solid deck thins out so it never hides the airfield completely.
+      const above = clamp((camera.position.y - l.userData.base - l.userData.thick) / 400, 0, 1);
+      u.opacity.value = (1 - (l.userData.cover >= 0.7 ? 0.6 : 0.15) * above) * clamp(1.5 - alt / 100000, 0, 1);
     }
   }
 }
