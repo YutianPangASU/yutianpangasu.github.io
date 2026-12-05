@@ -1,7 +1,7 @@
 // Live traffic: polls the merged ADS-B feed and turns sparse position reports into smooth motion.
 import * as THREE from 'three';
 import { CSS2DObject } from '../lib/CSS2DRenderer.js';
-import { createAircraftObject, airlineOf } from './aircraft.js';
+import { createAircraftObject, airlineOf, modelFor } from './aircraft.js';
 import { hifiFor, hifiObject } from './hifi.js';        // [hifi] detailed models, optional
 import { glow } from './airport.js';
 import { DEG, FT, KT, NM, clamp, lerp, angleDiff, lerpAngle } from './geo.js';
@@ -120,6 +120,7 @@ export class Traffic {
     const first = this.clockTarget == null || this.offsets.length === 1;
     this.clockTarget = Math.max(...this.offsets);
     if (first || Math.abs(this.clockTarget - this.clockOffset) > 20000) this.clockOffset = this.clockTarget;
+    this.reconcile(p.ac);
     for (const a of p.ac) this.upsert(a, now);
     for (const [hex, ac] of this.map) if (now - ac.heard > DROP_AFTER_MS) this.remove(hex);
     this.status = { sources: p.sources || [], count: this.map.size, ok: (p.sources || []).length > 0, detail: p.status, recorded: p.recorded || null };
@@ -127,6 +128,28 @@ export class Traffic {
     this.tuneDelay();
     this.classifyAll();
     this.onChange();
+  }
+
+  // The feeds can hand the same aircraft over under a new identifier (a radar track that gains its
+  // transponder address, say). It is then the same object under a new key, not a second aircraft.
+  reconcile(list) {
+    let present = null;
+    for (const a of list) {
+      if (this.map.has(a.hex) || !a.flight) continue;
+      present ||= new Set(list.map(x => x.hex));
+      const name = a.flight.trim();
+      for (const [hex, ac] of this.map) {
+        if (present.has(hex) || (ac.info.flight || '').trim() !== name) continue;
+        if (Math.abs(ac.info.lat - a.lat) > 0.05 || Math.abs(ac.info.lon - a.lon) > 0.05) continue;
+        if (modelFor({ ...ac.info, ...a }) !== ac.model) { this.remove(hex); break; }   // drawn as the wrong thing: replace at once
+        this.map.delete(hex);
+        if (this.selected === hex) this.selected = a.hex;
+        if (this.hideHex === hex) this.hideHex = a.hex;
+        ac.hex = ac.el.dataset.hex = a.hex;
+        this.map.set(a.hex, ac);
+        break;
+      }
+    }
   }
 
   setQnh(hpa) { if (hpa > 850 && hpa < 1100) this.qnh = hpa; }
@@ -303,7 +326,8 @@ export class Traffic {
     const el = document.createElement('div');
     el.className = 'ac-label';
     el.innerHTML = '<b></b><span></span>';
-    el.addEventListener('pointerdown', e => { e.stopPropagation(); this.select(a.hex); });
+    el.dataset.hex = a.hex;
+    el.addEventListener('pointerdown', e => { e.stopPropagation(); this.select(el.dataset.hex); });
     const label = new CSS2DObject(el);
     label.center.set(0.5, 1.25);
 
