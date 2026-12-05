@@ -16,7 +16,7 @@ const TRAIL_STEP_S = 0.8;
 const HIFI_MAX = 32, HIFI_RANGE_M = 3500;   // upper limits; the count in use follows the frame rate
 
 const trailMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
-const trailSelMat = new THREE.LineBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.95, depthWrite: false });
+const trailSelMat = new THREE.LineBasicMaterial({ color: 0xd9b97c, transparent: true, opacity: 0.95, depthWrite: false });
 
 function shadowTexture() {
   const c = document.createElement('canvas');

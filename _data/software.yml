@@ -24,13 +24,15 @@
   summary: "Tarmac shows the aircraft arriving at, departing from and taxiing around an airport as they move, in a 3D scene built entirely from open data."
   summary_zh: "Tarmac 在完全由开放数据搭建的三维机场场景中，实时显示正在进近、离场和滑行的飞机。"
   points:
-    - "Aircraft positions come from volunteer ADS-B receivers and are smoothed between reports, so every flight moves continuously."
-    - "The airfield is built from aerial imagery, terrain elevation, and the buildings, runways and taxiways in OpenStreetMap."
+    - "Aircraft positions come from volunteer ADS-B receivers and, at the largest airports, the FAA's own surface radar, smoothed so every flight moves continuously."
+    - "The airfield is built from aerial imagery, terrain elevation, FAA surveyed pavement, and the terminals and jet bridges in OpenStreetMap."
+    - "Nearby airliners are drawn as detailed models in their airline's paint, and the tower view plays live air traffic control audio."
     - "Sunlight, haze and cloud layers follow the local time and the latest weather report."
     - "You can watch from above, from the control tower, from behind an aircraft or from its cockpit."
   points_zh:
-    - "飞机位置来自志愿者架设的 ADS-B 接收机，并在两次报告之间做平滑处理，所以每架飞机的运动都是连续的。"
-    - "机场场景由航拍影像、地形高程以及 OpenStreetMap 中的建筑、跑道和滑行道生成。"
+    - "飞机位置来自志愿者架设的 ADS-B 接收机，在大型机场还接入了 FAA 的场面监视雷达，并做平滑处理，所以每架飞机的运动都是连续的。"
+    - "机场场景由航拍影像、地形高程、FAA 测绘的道面轮廓以及 OpenStreetMap 中的航站楼和廊桥生成。"
+    - "近处的客机以带航空公司涂装的精细模型显示，塔台视角可以收听实时的空管通话。"
     - "光照、能见度和云层随当地时间和最新的气象报文变化。"
     - "可以从空中、塔台、飞机后方或驾驶舱四种视角观看。"
   url: /tarmac/
