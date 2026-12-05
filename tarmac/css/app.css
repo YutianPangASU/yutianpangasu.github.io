@@ -284,4 +284,7 @@ button.ap-pin.here { pointer-events: auto; cursor: pointer; background: none; bo
 #compass text { font: 500 11px/1 var(--mono); fill: var(--soft); text-anchor: middle; letter-spacing: 0; }
 #compass text.n { fill: var(--text); font-weight: 600; font-size: 13px; }
 #compass:hover .ring { stroke: var(--brass); }
-@media (max-width: 720px) { #compass { right: 12px; bottom: 132px; width: 62px; height: 62px; } }
+/* with an aircraft or the audio panel open, the compass stands clear to the left of that column */
+body:has(#detail:not([hidden])) #compass, body:has(#audio:not([hidden])) #compass { right: calc(var(--gap) + 336px); }
+@media (max-width: 900px) { body:has(#detail:not([hidden])) #compass, body:has(#audio:not([hidden])) #compass { right: calc(var(--gap) + 272px); } }
+@media (max-width: 720px) { #compass, body:has(#detail:not([hidden])) #compass, body:has(#audio:not([hidden])) #compass { right: 12px; bottom: 132px; width: 62px; height: 62px; } }
