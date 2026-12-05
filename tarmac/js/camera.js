@@ -1,7 +1,7 @@
 // Camera modes: free orbit, chase a selected aircraft, sit in its cockpit, or stand in the control tower.
 import * as THREE from 'three';
 import { OrbitControls } from '../lib/OrbitControls.js';
-import { clamp } from './geo.js';
+import { clamp, EARTH_R } from './geo.js';
 
 export class CameraRig {
   constructor({ camera, dom, terrain, traffic, fieldElev }) {
@@ -22,7 +22,7 @@ export class CameraRig {
     c.enableDamping = true;
     c.dampingFactor = 0.08;
     c.minDistance = 25;
-    c.maxDistance = 260000;
+    c.maxDistance = 1.6e7;            // far enough to see the whole Earth
     c.maxPolarAngle = Math.PI * 0.497;
     c.zoomSpeed = 1.1;
     c.screenSpacePanning = false;
@@ -153,6 +153,15 @@ export class CameraRig {
       cam.position.copy(ac.pos).add(off);
       const look = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.cockpit.pitch, this.cockpit.yaw, 0, 'YXZ'));
       cam.quaternion.copy(q).multiply(look);
+    }
+    // The clip planes follow the camera out, so depth stays precise from the apron to orbit.
+    const d = cam.position.length();
+    const orbit = this.mode === 'orbit' || this.mode === 'follow';
+    const near = orbit ? Math.max(2, (cam.position.distanceTo(this.controls.target) - 50000) * 0.01) : 2;
+    const far = Math.max(900000, d + 1.3 * Math.sqrt(d * d + 2 * EARTH_R * d));
+    if (Math.abs(near - cam.near) > cam.near * 0.02 || Math.abs(far - cam.far) > cam.far * 0.02) {
+      cam.near = near; cam.far = far;
+      cam.updateProjectionMatrix();
     }
     cam.updateMatrixWorld();
   }

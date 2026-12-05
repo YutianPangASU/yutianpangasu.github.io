@@ -42,7 +42,8 @@ AIRLINES = {
     'AAL': 'American', 'DAL': 'Delta', 'UAL': 'United', 'SWA': 'Southwest', 'ASA': 'Alaska', 'JBU': 'JetBlue',
     'NKS': 'Spirit', 'FFT': 'Frontier', 'ACA': 'Air Canada', 'BAW': 'British Airways', 'DLH': 'Lufthansa',
     'AFR': 'Air France', 'KLM': 'KLM', 'UAE': 'Emirates', 'SKW': 'SkyWest', 'JAL': 'Japan Airlines',
-    'QFA': 'Qantas', 'ANZ': 'Air New Zealand', 'CPA': 'Cathay Pacific', 'QTR': 'Qatar',
+    'QFA': 'Qantas', 'ANZ': 'Air New Zealand', 'CPA': 'Cathay Pacific', 'QTR': 'Qatar', 'SCX': 'Sun Country',
+    'WJA': 'WestJet', 'AMX': 'Aeromexico', 'CMP': 'Copa', 'FDX': 'FedEx', 'UPS': 'UPS', 'HAL': 'Hawaiian', 'ICE': 'Icelandair',
 }
 
 # ---------------------------------------------------------------- recipes
@@ -106,6 +107,10 @@ REPOS = {
     'a350': dict(dir='A350XWB', url='https://github.com/FGMEMBERS/A350XWB', commit='04da937ab1ba0b07dabfd71d91aa33eb38316b90',
                  title='Airbus A350 XWB', files=['COPYING', 'README.md'], authors='Sbyx, Jormappapa and others',
                  licence='Upstream README: "Released under GPL2+".'),
+    'b787f': dict(dir='787-family', url='https://github.com/IskenderWang/787-family', commit='02626b5b659d89b9399943ee167bbb0b46f0c871',
+                  title='Boeing 787 family', files=['LICENSE', 'Authors.md'],
+                  authors='IskenderWang, Marsdolphin, Pilot2938, Nicolás Castellán, Naviat and the 787-8 authors listed in upstream Authors.md',
+                  licence='Upstream LICENSE is the GNU GPL version 2.'),
     # livery-only repositories: paint for the airframes above, by other authors
     'nav': dict(dir='FG-Liveries', url='https://github.com/naviat-dev/FG-Liveries', commit='eae9eaf1d079afd4a558ad115209d25cf9346205',
                 title='FG-Liveries by naviat-dev (liveries only)', files=['LICENSE'],
@@ -131,8 +136,16 @@ REPOS = {
 #   bake_parts       regex: objects painted by vertex colour instead of texture
 #   liner            dark tube inside the nose where the windscreen glass is not part of the exterior model
 #   inset            move glass behind the skin: dict(test=function, by=metres, zc=centreline height)
-#   liveries         dir with the livery XMLs, the neutral default (None when upstream has no plain one:
-#                    the model is then only used for the airlines listed), and {airline ICAO prefix: file stem}
+#   liveries         dir with the livery XMLs, the neutral default ('@white': made from the other liveries and
+#                    those in white_from, see plain_white; None: no neutral, the model is only used for the
+#                    airlines listed), and {airline ICAO prefix: file stem}; also
+#                    reg       {livery: rectangles} painted registrations to blank (below); the viewer
+#                              writes each aircraft's own registration where they were
+#                    wipe      {livery: rectangles} other lettering to remove the same way (the maker's
+#                              titles on a neutral livery)
+#                    reg_left  liveries whose painted registration is still there (it sits on a busy
+#                              background, or only one side was found): the viewer adds none to these,
+#                              so that an aircraft never shows two different registrations
 #   slot_px          {livery slot: pixels} when a livery has several pictures
 # Registrations painted into the livery pictures, to blank: (x0, y0, x1, y1) as fractions, y down,
 # one rectangle per line of lettering. Found with a scratch script that proposes small runs of text.
@@ -196,6 +209,15 @@ B777 = dict(models=[], keep_tex=r'^AFR\d', compress=False, reg_slot='fuselage.te
             liner=dict(skin=r'/Fuselage$', start=0.6, end=4.0, shrink=0.88),
             gear=r'(FrtGear|FrtWheel|[LR]axle|[LR]Hwheel)',
             slot_px={'fuselage.texture': 1024, 'fuselage8.texture': 512, '*': 512})
+# Every 777 livery is drawn over the same Air France picture; those that keep its registration have it here.
+B777_REG = [(0.485, 0.497, 0.570, 0.526), (0.480, 0.622, 0.565, 0.650)]
+B777_EML = [(0.590, 0.562, 0.665, 0.5825), (0.590, 0.689, 0.665, 0.7095)]         # others keep an Emirates one
+B777_MORE = dict(AAL=[r + ('rowr',) for r in B777_EML], BAW=B777_EML, UAE=B777_EML, FDX=B777_EML, TAM=B777_REG,
+                 KLM=[(0.580, 0.563, 0.657, 0.5825, 'rowr'), (0.580, 0.688, 0.657, 0.7075, 'rowr')],
+                 THY=[(0.585, 0.5355, 0.657, 0.557), (0.585, 0.6615, 0.657, 0.683)],
+                 ETH=[(0.583, 0.553, 0.662, 0.575, 'row'), (0.583, 0.678, 0.662, 0.700, 'row')],
+                 CPA=[(0.471, 0.559, 0.538, 0.580, 'rowl'), (0.471, 0.683, 0.538, 0.704, 'rowl')])
+B777_TITLES = [(0.016, 0.0802, 0.228, 0.0915), (0.016, 0.2040, 0.228, 0.2152)]      # "BOEING 777-200" on the plain livery
 # The A330 comes with three engine makes; each airline's livery is painted for the one it flies.
 A330_LIVERIES = {
     '2PW': dict(DAL='DAL', TAP='TAP', AUA='AUA', BEL='BEL'),
@@ -205,13 +227,16 @@ A330_LIVERIES = {
     '3RR': dict(ACA='ACA2', DLH='DLH', CPA='CPA', SIA='SIA', SAS='SAS', SWR='SWR', VIR='VIR', CSN='CSN'),
     '3GE': dict(KLM='KLM', FIN='FIN', EIN='EIN', IBE='IBE', QFA='QFA2', QTR='QTR', PAL='PAL', CAL='CAL', THY='THY'),
 }
+B787F = dict(models=[r'^genx\|'], compress=False, reg_slot='texture-fuselage',
+             drop=[r'/Cube', r'[lr]hfans$', r'/[lr]hfan$', r'wiper', r'reversergrid$'])
 AIRFRAMES = {
     'b738': dict(repo='b738', model='Models/737-800.xml', name='Boeing 737-800', size=(35.8, 39.5),
                  types=['B738', 'B737', 'B739', 'B38M', 'B39M'],
                  models=[r'^(LeftWing|RightWing|NoseGear|VertStab|HorzStab|Winglet2)\|'],
                  drop=[r'windows\.int$'],
                  liveries=dict(reg=B738_REG, dir='Models/Liveries-800', default='blnk', map=dict(
-                     AAL='AAL', DAL='DAL', UAL='UAL', SWA='SWA-new', ASA='ASA2', ACA='ACA', BAW='BA', DLH='DLH', AFR='AFR', KLM='KLM'))),
+                     AAL='AAL', DAL='DAL', UAL='UAL', SWA='SWA-new', ASA='ASA2', SCX='SCX-2018', ACA='ACA', WJA='WJA2', AMX='AMX-DJK',
+                     CMP='CMP', BAW='BA', DLH='DLH', AFR='AFR', KLM='KLM'))),
     'a320': dict(repo='a320', model='Models/A320-200-CFM.xml', name='Airbus A320-200', size=(34.1, 37.6), types=['A320'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 0},
                  liveries=dict(reg=A320_REG, dir='Models/Liveries/A320', default='CFM/blank', map=dict(
@@ -219,12 +244,12 @@ AIRFRAMES = {
                      FFT='CFM/N201FR', ACA='CFM/ACA', BAW='CFM/BAW', DLH='CFM/DLH', AFR='CFM/F-GFKY'))),
     'a319': dict(repo='a320', family='a320', model='Models/A319-100-CFM.xml', name='Airbus A319-100', size=(34.1, 33.8), types=['A319'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 0},
-                 liveries=dict(reg=A319_REG, dir='Models/Liveries/A319', default='CFM/Airbus', map=dict(
+                 liveries=dict(reg=A319_REG, dir='Models/Liveries/A319', default='@white', white_from=['CFM/Airbus'], map=dict(
                      AAL='CFM/AAL', DAL='CFM/DAL', UAL='nav:A320 family/A319/IAE/UAL2', FFT='CFM/N901FR', NKS='IAE/NKS2',
                      BAW='IAE/BAW', DLH='CFM/DLH', AFR='CFM/AFR'))),
     'a321': dict(repo='a320', family='a320', model='Models/A321-200-CFM.xml', name='Airbus A321-200', size=(34.1, 44.5), types=['A321'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 0},
-                 liveries=dict(reg=A321_REG, dir='Models/Liveries/A321', default='CFM/Airbus', map=dict(
+                 liveries=dict(reg=A321_REG, dir='Models/Liveries/A321', default='@white', white_from=['CFM/Airbus', 'IAE/AAL', 'IAE/DLH'], map=dict(
                      AAL='CFM/AAL', DAL='nav:A320 family/A321/CFM/DAL', JBU='IAE/jetBlue', ACA='CFM/ACA-new', DLH='IAE/DLH',
                      AFR='CFM/AFR'))),
     'a20n': dict(repo='a320', family='a320', model='Models/A320neo-CFM.xml', name='Airbus A320neo', size=(35.8, 37.6), types=['A20N'],
@@ -234,7 +259,7 @@ AIRFRAMES = {
                      ACA='CFM/ACA', BAW='CFM/BAW', DLH='CFM/DLH', AFR='CFM/F-GFKY'))),
     'a21n': dict(repo='a320', family='a320', model='Models/A321neo-CFM.xml', name='Airbus A321neo', size=(35.8, 44.5), types=['A21N'],
                  models=A32X_MODELS, drop=A32X_DROP, props={'sim/multiplay/generic/int[12]': 1},
-                 liveries=dict(reg=A21N_REG, dir='Models/Liveries/A321', default='CFM-NEO/Airbus', map=dict(
+                 liveries=dict(reg=A21N_REG, dir='Models/Liveries/A321', default='@white', white_from=['CFM-NEO/Airbus', 'CFM/AAL', 'IAE/DLH'], map=dict(
                      AAL='nav:A320 family/A321/CFM-NEO/AAL', DAL='nav:A320 family/A321/PW-NEO/DAL', JBU='IAE/jetBlue',
                      ACA='CFM/ACA-new', DLH='CFM-NEO/DLH', AFR='CFM/AFR'))),
     'e170': dict(repo='ejet', model='XMLs/ERJ-170.xml', name='Embraer 170', size=(26.0, 29.9), types=['E170'],
@@ -254,24 +279,30 @@ AIRFRAMES = {
                  liveries=dict(reg=CRJ9_REG, dir='Models/Liveries/CRJ900', default='Blank', map=dict(DAL='SKW', SKW='SKW', ACA='JZA-3'))),
     'b77w': dict(repo='b777', model='Models/777-300ER-v2.xml', name='Boeing 777-300ER', size=(64.8, 73.9), types=['B77W'], **B777,
                  liveries=dict(dir='Models/Liveries-300ER', default='AFR2blanc', map=dict(
-                     AAL='AFR2american', BAW='AFR2Britsh', KLM='AFR2KLM', UAE='AFR2emirates', AFR='AFR2', CPA='AFR2CATHAY', QTR='AFR2QUA'))),
+                     AAL='AFR2american', BAW='AFR2Britsh', KLM='AFR2KLM', UAE='AFR2emirates', AFR='AFR2', CPA='AFR2CATHAY', QTR='AFR2QUA',
+                     THY='AFR2Turkish', ETD='AFR2ETIHAD', AIC='AFR2India', TAM='AFR2LATAM', ETH='AFR2ETHIOPIAN'),
+                     reg=dict(default=B777_REG, AFR=B777_REG, QTR=B777_REG, **B777_MORE), wipe=dict(default=B777_TITLES))),
     'b772': dict(repo='b777', model='Models/777-200ER-v2.xml', name='Boeing 777-200ER', size=(60.9, 63.7), types=['B772', 'B77L'], **B777,
                  liveries=dict(dir='Models/Liveries-200ER', default='AFR2blanc', map=dict(
-                     AAL='AFR2american', BAW='AFR2Britsh', KLM='AFR2KLM', UAE='AFR2emirates', AFR='AFR2'))),
+                     AAL='AFR2american', BAW='AFR2Britsh', KLM='AFR2KLM', UAE='AFR2emirates', AFR='AFR2'),
+                     reg=dict(default=B777_REG, AFR=B777_REG, **B777_MORE), wipe=dict(default=B777_TITLES))),
+    'b77f': dict(repo='b777', family='b777', model='Models/777-200F-v2.xml', name='Boeing 777F', size=(64.8, 63.7), types=['B77F', 'B77L'], **B777,
+                 liveries=dict(dir='Models/Liveries-F', default='AFR2blanc', map=dict(FDX='AFR2FEDEX'),
+                               reg=dict(default=B777_REG, **B777_MORE), wipe=dict(default=B777_TITLES))),
     'b752': dict(repo='b757', model='Models/757-200.xml', name='Boeing 757-200', size=(38.1, 47.3), types=['B752', 'B753'],
                  models=[r'^(PW_engines|winglets)\|'], show=r'winglets', props={'sim/model/variant': 0},
                  slot_textures={'FIN.png': 'texture'}, compress=False, drop=[r'/Light$', r'wiper', r'/Door\d$'], coarsen={r'Tires': 0.035}, crease={r'Tires': 80},
                  liveries=dict(reg=B752_REG, dir='Models/Liveries', default='BLN', map=dict(
                      DAL='p2938:757/757-200/DAL3', UAL='p2938:757/757-200/UAL', AAL='p2938:757/757-200/AAL3', BAW='BAW', ICE='p2938:757/757-200/ICE'))),
     'b712': dict(repo='b717', model='Models/717-200.xml', name='Boeing 717-200', size=(28.4, 37.8), types=['B712'], models=[],
-                 glass=r'Windows', drop=[r'DoorInt$'], compress=False,
-                 liveries=dict(reg=B712_REG, dir='Models/Liveries', default=None, map=dict(DAL='nav:717/DAL'))),
+                 glass=r'Windows', drop=[r'DoorInt$'], compress=False, reg_at=0.60,       # ahead of the engines, not on the tail cone
+                 liveries=dict(reg=B712_REG, dir='Models/Liveries', default='@white', white_from=['TRS'], map=dict(DAL='nav:717/DAL'))),
     'bcs1': dict(repo='cs', model='Models/CS100.xml', name='Airbus A220-100', size=(35.1, 35.0), types=['BCS1', 'BCS3'], models=[],
                  glass=r'/windows$', drop=[r'/interior$'], compress=False, slot_textures={'engines.png': 'texture-engine'},
-                 liveries=dict(dir='Models/Liveries/CS100', default='default', map=dict(DAL='delta', SWR='swiss'))),
+                 liveries=dict(dir='Models/Liveries/CS100', default='@white', white_from=['default', 'bombardier'], map=dict(DAL='delta', SWR='swiss'))),
     'b763': dict(repo='b767', model='Models/767-300.xml', name='Boeing 767-300', size=(47.6, 54.9), types=['B763', 'B764'], models=[r'^winglets\|'],
                  show=r'winglets', compress=False,
-                 liveries=dict(reg=B763_REG, dir='Models/Liveries', default=None, map=dict(
+                 liveries=dict(reg=B763_REG, dir='Models/Liveries', default='@white', white_from=['TFL', 'LOT', 'AUA', 'CFG'], map=dict(
                      DAL='DAL', UAL='nav:767/UAL7', ACA='ACA', BAW='BAW', AFR='AFR', KLM='KLM', JAL='JAL', ANZ='ANZ',
                      FDX='nav:767/FDX', UPS='nav:767/UPS', ICE='nav:767/ICE'))),
     **{f'a33{n}{eng.lower()}': dict(
@@ -282,15 +313,136 @@ AIRFRAMES = {
        for n in (2, 3) for eng, long in (('PW', 'Pratt & Whitney'), ('RR', 'Rolls-Royce'), ('GE', 'General Electric'))},
     'a359': dict(repo='a350', model='Models/A350XWB-900.xml', name='Airbus A350-900', size=(64.8, 66.8), types=['A359', 'A35K'], models=[],
                  compress=False, reg_slot='bodyWork.texture',
-                 liveries=dict(reg=A359_REG, dir='Models/Liveries', default='default', map=dict(
+                 liveries=dict(reg=A359_REG, dir='Models/Liveries', default='@white', white_from=['default', 'HVN', 'AVA'], map=dict(
                      DAL='nav:A350/DAL', AFR='nav:A350/AFR', CPA='nav:A350/CPA', QTR='nav:A350/QTR', FIN='nav:A350/FIN', JAL='nav:A350/JAL',
                      SIA='nav:A350/SIA', THY='nav:A350/THY', CAL='nav:A350/CAL', ETH='nav:A350/ETH', DLH='p2938:A350-family/DLH',
                      AAR='p2938:A350-family/AAR'))),
+    'b789x': dict(repo='b787f', family='b787f', model='Models/787-9-GEnx.xml', name='Boeing 787-9 (GEnx)', size=(60.1, 62.8), types=['B789'], **B787F,
+                  liveries=dict(dir='Models/Liveries-9/GEnx', default='BlankGEnx', map=dict(
+                      UAL='nav:787/Liveries-9/GEnx/UAL-2019', DLH='DLH', KLM='KLM', THY='THY'))),
+    'b788x': dict(repo='b787f', family='b787f', model='Models/787-8-GEnx.xml', name='Boeing 787-8 (GEnx)', size=(60.1, 56.7), types=['B788', 'B789'], **B787F,
+                  liveries=dict(dir='Models/Liveries-8/GEnx', default='BlankGEnx', map=dict(
+                      AAL='AAL', UAL='nav:787/Liveries-8/GEnx/UAL', ACA='ACA'))),
+    'b78xx': dict(repo='b787f', family='b787f', model='Models/787-10-GEnx.xml', name='Boeing 787-10 (GEnx)', size=(60.1, 68.3), types=['B78X'], **B787F,
+                  liveries=dict(dir='Models/Liveries-10/GEnx', default='BlankGEnx', map=dict(
+                      UAL='nav:787/Liveries-10/GEnx/UAL-2019', KLM='KLM', EVA='EVA', ETD='ETD'))),
     'b789': dict(repo='b787', model='Models/787-9.xml', name='Boeing 787-9', size=(60.1, 62.8), types=['B789', 'B788', 'B78X'],
                  models=[], drop=[r'/Cube(\.\d+)?$'], compress=False,
                  liveries=dict(reg=B789_REG, dir='Models/Liveries', default='Blank', map=dict(
                      UAL='UAL', DAL='DAL', ACA='ACA-new-livery', BAW='BAW', KLM='KLM', JAL='JAL', QFA='QAN', ANZ='ANZ'))),
 }
+# More painted registrations, picked by reading the candidate runs of text with OCR (tesseract) and
+# keeping those that look like a registration. Each was checked on a before/after sheet.
+REG_OCR = {
+    'a320': dict(BAW=[(0.708, 0.1406, 0.7422, 0.1514), (0.2578, 0.3105, 0.292, 0.3213)]),
+    'a319': dict(BAW=[(0.625, 0.1484, 0.6719, 0.1592), (0.3232, 0.3135, 0.3701, 0.3242)]),
+    'a321': dict(DLH=[(0.7197, 0.1054, 0.7569, 0.1153), (0.2402, 0.3017, 0.2774, 0.3115)],
+               AFR=[(0.7607, 0.0713, 0.794, 0.0791), (0.2099, 0.2676, 0.2432, 0.2754)]),
+    'a21n': dict(DLH=[(0.7148, 0.1064, 0.7559, 0.1172), (0.2392, 0.3017, 0.2803, 0.3125)]),
+    'e190': dict(KLM=[(0.2651, 0.3935, 0.2954, 0.4073), (0.6841, 0.7978, 0.7144, 0.8115)],
+               DLH=[(0.2436, 0.4736, 0.2808, 0.4903), (0.6977, 0.8789, 0.7349, 0.8955)]),
+    'b763': dict(ACA=[(0.8012, 0.0503, 0.8277, 0.0572), (0.1704, 0.1894, 0.2031, 0.1968)],
+               AFR=[(0.7334, 0.0415, 0.7539, 0.0474), (0.2475, 0.1777, 0.2681, 0.1836)]),
+    'a332pw': dict(BEL=[(0.146, 0.3642, 0.1782, 0.3809), (0.8257, 0.8271, 0.8579, 0.8438)]),
+    'a332rr': dict(FJI=[(0.271, 0.3506, 0.3013, 0.3653), (0.6841, 0.8154, 0.7144, 0.8301)],
+               AVA=[(0.2392, 0.4013, 0.2807, 0.418), (0.7246, 0.8642, 0.7642, 0.8809)],
+               CCA=[(0.2466, 0.3369, 0.2754, 0.3516), (0.727, 0.7998, 0.7559, 0.8145)]),
+    'a332ge': dict(AFR=[(0.2417, 0.3418, 0.273, 0.3545), (0.7304, 0.8027, 0.7617, 0.8155)],
+               KLM=[(0.2553, 0.3379, 0.2906, 0.3516), (0.7124, 0.7988, 0.7476, 0.8125)],
+               EVA=[(0.1836, 0.3711, 0.21, 0.3838), (0.8335, 0.4023, 0.8599, 0.4151), (0.7915, 0.8349, 0.8179, 0.8477), (0.1416, 0.8662, 0.168, 0.8789)]),
+    'a333pw': dict(KAL=[(0.1118, 0.289, 0.1402, 0.3037), (0.8589, 0.7636, 0.8872, 0.7774)],
+               AAR=[(0.2236, 0.4326, 0.251, 0.4444), (0.748, 0.9072, 0.7754, 0.919)],
+               THA=[(0.3564, 0.4482, 0.3906, 0.4629), (0.6084, 0.9228, 0.6426, 0.9375)]),
+    'a333rr': dict(ACA=[(0.2207, 0.3486, 0.2495, 0.3623), (0.7495, 0.8242, 0.7783, 0.8379)],
+               DLH=[(0.7378, 0.8779, 0.7632, 0.8897), (0.2328, 0.4028, 0.2662, 0.4146)],
+               SIA=[(0.2246, 0.4121, 0.25, 0.4239), (0.749, 0.8867, 0.7744, 0.8985)],
+               SAS=[(0.2241, 0.3984, 0.2539, 0.4121), (0.7451, 0.873, 0.7749, 0.8867)],
+               SWR=[(0.2241, 0.4062, 0.2642, 0.4239), (0.7348, 0.8808, 0.7749, 0.8985)],
+               VIR=[(0.2617, 0.4424, 0.2866, 0.4541), (0.7134, 0.917, 0.7383, 0.9287)],
+               CSN=[(0.2246, 0.3564, 0.2515, 0.3701), (0.7475, 0.831, 0.7744, 0.8448)]),
+    'a333ge': dict(FIN=[(0.2351, 0.3515, 0.27, 0.3653), (0.7238, 0.8261, 0.7588, 0.8399)],
+               QFA=[(0.2251, 0.3525, 0.2544, 0.3672), (0.7451, 0.8261, 0.7744, 0.8408)],
+               CAL=[(0.251, 0.3642, 0.2842, 0.375), (0.8559, 0.3672, 0.8892, 0.378), (0.1098, 0.8418, 0.1431, 0.8526), (0.7148, 0.8388, 0.7486, 0.8496)],
+               THY=[(0.166, 0.3496, 0.1978, 0.3633), (0.8017, 0.8232, 0.8335, 0.8369)]),
+    'a359': dict(JAL=[(0.4917, 0.1899, 0.5401, 0.2007), (0.729, 0.5127, 0.7774, 0.5239)],
+               CAL=[(0.7729, 0.0552, 0.8091, 0.0645), (0.5908, 0.2007, 0.627, 0.21), (0.457, 0.3515, 0.4932, 0.3609), (0.6426, 0.5234, 0.6787, 0.5327)]),
+    'a20n': dict(BAW=[(0.708, 0.1406, 0.7422, 0.1514), (0.2578, 0.3105, 0.292, 0.3213)]),
+    'b789x': dict(UAL=[(0.2466, 0.0112, 0.272, 0.0186), (0.7295, 0.1543, 0.7549, 0.1612)],
+               DLH=[(0.268, 0.0371, 0.2935, 0.044), (0.708, 0.1797, 0.7334, 0.1865)],
+               THY=[(0.1631, 0.0112, 0.189, 0.0176), (0.813, 0.1543, 0.8409, 0.1607)]),
+    'b788x': dict(UAL=[(0.2612, 0.0473, 0.291, 0.0557), (0.7104, 0.1904, 0.7403, 0.1988)],
+               AAL=[(0.2783, 0.0444, 0.3052, 0.0518), (0.6963, 0.1875, 0.7232, 0.1944)],
+               ACA=[(0.2641, 0.0112, 0.2905, 0.0186), (0.7119, 0.1538, 0.7373, 0.1612)]),
+    'b78xx': dict(UAL=[(0.7724, 0.1543, 0.793, 0.1612), (0.207, 0.0112, 0.2316, 0.0181)],
+               EVA=[(0.1289, 0.0376, 0.1543, 0.0445), (0.8511, 0.0371, 0.8765, 0.044), (0.125, 0.1797, 0.1509, 0.1865)]),
+    'b738': dict(AMX=[(0.2368, 0.0688, 0.2788, 0.0821), (0.717, 0.1755, 0.765, 0.192)],
+               CMP=[(0.2353, 0.0761, 0.291, 0.084), (0.7046, 0.1845, 0.76, 0.1924)]),
+}
+# A third pass, for the liveries the first two missed: the same kind of search, but only around the places
+# where the other liveries of the airframe have their registration, and reading mirrored text as well.
+REG_WIN = {
+    'b738': dict(ASA=[(0.3013, 0.0227, 0.3525, 0.0343), (0.6583, 0.1345, 0.7099, 0.146)],
+                 SCX=[(0.2764, 0.0265, 0.3219, 0.0386), (0.6812, 0.1357, 0.7267, 0.1478)],
+                 WJA=[(0.1319, 0.0298, 0.1747, 0.0409), (0.8315, 0.1384, 0.8745, 0.1494)],
+                 KLM=[(0.7133, 0.1407, 0.7635, 0.1515), (0.2429, 0.0318, 0.2931, 0.0426)]),
+    'a320': dict(ACA=[(0.259, 0.3005, 0.31, 0.3125), (0.6981, 0.1306, 0.7438, 0.1427)],
+                 AFR=[(0.2578, 0.2687, 0.3068, 0.2822), (0.6912, 0.0987, 0.7446, 0.1123)],
+                 DAL=[(0.2759, 0.2724, 0.3216, 0.2832), (0.6715, 0.1025, 0.7225, 0.1135)],
+                 DLH=[(0.2545, 0.3048, 0.3072, 0.3166), (0.6946, 0.1348, 0.7476, 0.1473)]),
+    'a319': dict(AFR=[(0.323, 0.263, 0.3903, 0.2773), (0.6126, 0.097, 0.6794, 0.1114)],
+                 DAL=[(0.3296, 0.2724, 0.3748, 0.2834), (0.6185, 0.1024, 0.6639, 0.1134)],
+                 DLH=[(0.3222, 0.3111, 0.3804, 0.3242), (0.621, 0.1429, 0.6782, 0.1559)],
+                 NKS=[(0.74, 0.093, 0.791, 0.1065, 'row'), (0.208, 0.265, 0.259, 0.278, 'row')]),
+    'a20n': dict(ACA=[(0.259, 0.3005, 0.31, 0.3125), (0.6981, 0.1306, 0.7438, 0.1427)],
+                 AFR=[(0.2578, 0.2687, 0.3068, 0.2822), (0.6912, 0.0987, 0.7446, 0.1123)],
+                 DAL=[(0.2759, 0.2724, 0.3216, 0.2832), (0.6715, 0.1025, 0.7225, 0.1135)],
+                 DLH=[(0.2545, 0.3048, 0.3072, 0.3166), (0.6946, 0.1348, 0.7476, 0.1466)]),
+    'a21n': dict(AFR=[(0.2064, 0.2664, 0.2466, 0.2765), (0.7573, 0.0701, 0.7975, 0.0801)],
+                 ACA=[(0.743, 0.0675, 0.7825, 0.0785), (0.2185, 0.2625, 0.2573, 0.2735)]),
+    'e170': dict(AFR=[(0.276, 0.3827, 0.3187, 0.4024), (0.6821, 0.7715, 0.7251, 0.7912)],
+                 BAW=[(0.2765, 0.4745, 0.3292, 0.4972), (0.6739, 0.8592, 0.7266, 0.8819)],
+                 UAL=[(0.3037, 0.3715, 0.3503, 0.3922), (0.6745, 0.7644, 0.721, 0.7851)]),
+    'e190': dict(JBU=[(0.2257, 0.3896, 0.2644, 0.4042), (0.7125, 0.7888, 0.7512, 0.8039)],
+                 ACA=[(0.2262, 0.4541, 0.2827, 0.4766), (0.6955, 0.8603, 0.748, 0.883)]),
+    'b763': dict(KLM=[(0.279, 0.17, 0.3319, 0.1831), (0.6659, 0.0332, 0.7189, 0.0463)],
+                 ANZ=[(0.1519, 0.1964, 0.184, 0.205), (0.812, 0.0607, 0.8441, 0.0693)],
+                 DAL=[(0.2615, 0.1758, 0.2928, 0.1828), (0.6915, 0.0388, 0.7228, 0.0462)],
+                 ICE=[(0.2515, 0.1733, 0.282, 0.1806), (0.7135, 0.0388, 0.746, 0.0462)]),
+    'a332pw': dict(AUA=[(0.15, 0.3661, 0.2099, 0.3822), (0.7932, 0.8272, 0.8529, 0.8434)],
+                   TAP=[(0.1578, 0.3741, 0.2055, 0.4025), (0.7974, 0.8352, 0.8451, 0.8636)]),
+    'a332rr': dict(AAL=[(0.2384, 0.3966, 0.2894, 0.4128), (0.7273, 0.8584, 0.7652, 0.8745)]),
+    'a332ge': dict(QFA=[(0.2369, 0.338, 0.295, 0.3572), (0.7079, 0.8004, 0.7662, 0.8195)],
+                   EIN=[(0.2405, 0.413, 0.2705, 0.4255), (0.7338, 0.873, 0.7628, 0.886)],
+                   QTR=[(0.7227, 0.8514, 0.7641, 0.8683), (0.239, 0.3893, 0.2804, 0.4062)]),
+    'a333rr': dict(CPA=[(0.2169, 0.3966, 0.2498, 0.4132), (0.7447, 0.8703, 0.7775, 0.8859)]),
+    'a333ge': dict(KLM=[(0.2195, 0.3415, 0.2995, 0.3623), (0.6991, 0.8162, 0.779, 0.837)],
+                   PAL=[(0.2496, 0.4022, 0.2923, 0.4173), (0.708, 0.8738, 0.7508, 0.8889)],
+                   QTR=[(0.2197, 0.3966, 0.2554, 0.4112), (0.7442, 0.8703, 0.7798, 0.8859)]),
+    'b789x': dict(KLM=[(0.2187, 0.0126, 0.2826, 0.0233), (0.7191, 0.1551, 0.783, 0.1651)]),
+    'b789': dict(ANZ=[(0.1266, 0.1974, 0.1544, 0.2055), (0.841, 0.4571, 0.8687, 0.4651)],
+                 KLM=[(0.2155, 0.1679, 0.2511, 0.1787), (0.7449, 0.4278, 0.7804, 0.4386)]),
+    'a359': dict(AFR=[(0.5876, 0.1977, 0.6276, 0.2081), (0.6419, 0.5205, 0.6819, 0.5309)],
+                 CPA=[(0.5877, 0.2294, 0.6243, 0.2388), (0.6455, 0.5522, 0.6822, 0.5616)],
+                 ETH=[(0.5012, 0.2299, 0.5418, 0.2389), (0.7273, 0.5527, 0.7679, 0.5616)],
+                 QTR=[(0.5876, 0.2262, 0.6278, 0.2349), (0.6425, 0.5492, 0.6828, 0.5579)],
+                 SIA=[(0.6019, 0.2341, 0.6453, 0.2435), (0.6244, 0.5569, 0.6678, 0.5662)],
+                 DLH=[(0.5749, 0.2245, 0.6095, 0.232), (0.66, 0.5473, 0.6946, 0.5548)],
+                 THY=[(0.726, 0.5117, 0.7736, 0.5221), (0.4959, 0.1889, 0.5435, 0.1993)]),
+    'crj7': dict(AAL=[(0.611, 0.1075, 0.659, 0.1185, 'row'), (0.342, 0.2905, 0.389, 0.3015, 'row')]),
+    'e175': dict(UAL=[(0.779, 0.873, 0.821, 0.8965, 'rowr'), (0.183, 0.4805, 0.224, 0.504, 'rowl')],
+                 ACA=[(0.671, 0.8515, 0.729, 0.8755), (0.274, 0.458, 0.332, 0.4805)]),
+    'a321': dict(ACA=[(0.743, 0.0675, 0.7825, 0.0785), (0.2185, 0.2625, 0.2573, 0.2735)]),
+}
+for _aid, _more in list(REG_OCR.items()) + list(REG_WIN.items()):
+    _lv = AIRFRAMES[_aid]['liveries']
+    _lv['reg'] = {**_lv.get('reg', {}), **_more}
+# Liveries whose painted registration is still there (see reg_left above): it sits on a busy pattern or
+# across a stripe, only one side could be found, or the picture could not be checked.
+REG_LEFT = {'b752': ['ICE'], 'a332rr': ['TSC', 'CES', 'ETD'], 'a332ge': ['IBE', 'THY'], 'a333ge': ['EIN', 'IBE'],
+            'a359': ['AAR', 'FIN'], 'b78xx': ['ETD', 'KLM'], 'b789': ['JAL'], 'b77w': ['AIC', 'ETD']}
+for _aid, _left in REG_LEFT.items():
+    AIRFRAMES[_aid]['liveries']['reg_left'] = _left
+
 
 # ---------------------------------------------------------------- AC3D
 
@@ -815,7 +967,7 @@ def load_image(path):
 def blank_rects(im, rects):
     """Paint over the registration an upstream livery has painted in (every aircraft of that airline
     would otherwise wear the same one; the viewer draws each aircraft's own instead). rects are
-    (x0, y0, x1, y1) as fractions of the picture, y down, each around one line of lettering. Inside a
+    (x0, y0, x1, y1[, 'row']) as fractions of the picture, y down, each around one line of lettering. Inside a
     rectangle only the thin strokes go: every pixel that differs from a wide median of its
     surroundings is replaced by that median, so stripes and colour boundaries under the lettering stay."""
     im = im.copy()
@@ -823,10 +975,24 @@ def blank_rects(im, rects):
     for r in rects:
         x0, y0 = int(r[0] * W), int(r[1] * H)
         x1, y1 = int(math.ceil(r[2] * W)), int(math.ceil(r[3] * H))
+        if len(r) > 4:
+            # 'row', 'rowl', 'rowr': lettering right above or below a stripe, or bold, where the wide
+            # median fails. Each row of the rectangle is repainted with the usual colour of that row just
+            # outside the rectangle (on both sides, or only left or right when a flag sits on the other).
+            m = int(1.5 * (y1 - y0))
+            side = [np.asarray(im.crop((max(0, x0 - m), y0, x0, y1))), np.asarray(im.crop((x1, y0, min(W, x1 + m), y1)))]
+            A = side[0] if r[4] == 'rowl' else side[1] if r[4] == 'rowr' else np.concatenate(side, axis=1)
+            fill = np.repeat(np.median(A, axis=1).astype(np.uint8)[:, None, :], x1 - x0, axis=1)
+            im.paste(Image.fromarray(fill), (x0, y0))
+            continue
         k = max(5, int(1.5 * (y1 - y0)) | 1)
         box = (max(0, x0 - k), max(0, y0 - k), min(W, x1 + k), min(H, y1 + k))
         crop = im.crop(box)
-        med = crop.filter(ImageFilter.MedianFilter(k))
+        if k > 121:                                         # large lettering: take the median at a reduced scale
+            small = crop.resize((max(1, crop.size[0] * 61 // k), max(1, crop.size[1] * 61 // k)), Image.BOX)
+            med = small.filter(ImageFilter.MedianFilter(61)).resize(crop.size, Image.BILINEAR)
+        else:
+            med = crop.filter(ImageFilter.MedianFilter(k))
         d = np.abs(np.asarray(crop).astype(np.int16) - np.asarray(med).astype(np.int16)).max(2)
         mask = Image.fromarray(((d > 14) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
         inside = Image.new('L', crop.size, 0)
@@ -837,9 +1003,32 @@ def blank_rects(im, rects):
     return im
 
 
+def plain_white(paths):
+    """A neutral, unpainted version of an airframe's livery picture, for airframes whose upstream
+    default is a manufacturer's demonstration scheme or missing. Nothing is drawn: every pixel is taken
+    from one of the upstream liveries (the lightest at that spot, which removes titles, flags and
+    registrations wherever at least one livery is bare there), and paint that is coloured in all of
+    them (fins, bellies) is set to white. Panel lines, doors, windows and the unpainted parts that the
+    liveries share are kept."""
+    ims = [load_image(p).convert('RGB') for p in paths]
+    W, H = max((im.size for im in ims), key=lambda s: s[0] * s[1])
+    f = min(1.0, 2048 / max(W, H))
+    W, H = round(W * f), round(H * f)
+    A = np.stack([np.asarray(im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS), dtype=np.int16) for im in ims])
+    luma = A[..., 0] * 3 + A[..., 1] * 6 + A[..., 2]
+    out = np.take_along_axis(A, luma.argmax(0)[None, :, :, None], 0)[0]
+    hi, lo = out.max(2), out.min(2)
+    differs = (A.max(0) - A.min(0)).max(2) > 40             # paint differs between liveries; shared hardware does not
+    strong = (hi - lo) > (0.22 if len(ims) >= 4 else 0.3) * np.maximum(hi, 1)
+    light = (out[..., 0] * 3 + out[..., 1] * 6 + out[..., 2]) > 1100
+    coloured = (strong & (differs | (len(ims) < 4))) | (differs & light)
+    out[coloured] = 255
+    return Image.fromarray(out.astype(np.uint8))
+
+
 def save_texture(src, dst, max_px, quality=80, blank=None):
     """Downsize to RGB JPEG. The alpha channel of FlightGear liveries is a reflection mask, not opacity."""
-    im = load_image(src).convert('RGB')
+    im = src if isinstance(src, Image.Image) else load_image(src).convert('RGB')
     if blank:
         im = blank_rects(im, blank)
     w, h = im.size
@@ -1094,7 +1283,8 @@ def reg_spots(groups, group_tex, origin, start, painted=None, slot_tex=None):
         if len(spots) == 2:
             return spots, by_livery
         f -= 0.02
-    return [], by_livery
+    # no clear skin there (windows, engines): write it where one of the liveries has its own
+    return (list(next(iter(by_livery.values()))) if by_livery else []), by_livery
 
 
 def livery_table(af, repo, used_slots, src):
@@ -1105,7 +1295,7 @@ def livery_table(af, repo, used_slots, src):
         return {}
     out = {}
     base = os.path.join(repo, os.path.dirname(af['model']))
-    for lid, stem in ([('default', lv['default'])] if lv.get('default') else []) + sorted(lv.get('map', {}).items()):
+    for lid, stem in ([('default', lv['default'])] if lv.get('default') and lv['default'] != '@white' else []) + sorted(lv.get('map', {}).items()):
         ext = None
         if ':' in stem:
             ext, rest = stem.split(':', 1)
@@ -1358,12 +1548,29 @@ def build_airframe(aid, af, src, out_dir):
     written = {}                          # source picture -> output file; liveries often share some
     slot_px = af.get('slot_px', {})
     regs = af.get('liveries', {}).get('reg', {})          # painted registrations to blank, per livery
+    wipes = af.get('liveries', {}).get('wipe', {})        # other lettering to remove, per livery
     reg_slot = af.get('reg_slot', 'texture')
+    if af.get('liveries', {}).get('default') == '@white':
+        # No plain upstream livery: make the neutral one from the others (see plain_white).
+        extra = livery_table({**af, 'liveries': {**af['liveries'], 'default': None, 'map': {
+            f'_{i}': st for i, st in enumerate(af['liveries'].get('white_from', []))}}}, repo, used_slots, src)
+        pool = list(liveries.values()) + list(extra.values())
+        slots = {}
+        for slot in sorted(used_slots):
+            paths = sorted({L['slots'][slot] for L in pool if slot in L['slots']})
+            if paths:
+                slots[slot] = plain_white(paths)
+        liveries = {'default': {'name': 'Plain white (made from the liveries below)', 'slots': slots, 'stem': '@white', 'repo': None}, **liveries}
     for lid, L in liveries.items():
         files = {}
         for slot in sorted(used_slots):
             t = L['slots'].get(slot)
-            if not t:
+            if t is None:
+                continue
+            if isinstance(t, Image.Image):
+                name = f'{fam}/{aid}-white' + ('' if slot == reg_slot else '-' + re.sub(r'[^A-Za-z0-9]', '', slot)) + '.jpg'
+                lv_bytes.append(save_texture(t, os.path.join(out_dir, name), slot_px.get(slot, slot_px.get('*', af.get('tex_max', TEX_MAX)))))
+                files[slot] = name
                 continue
             if t not in written:
                 stem = re.sub(r'[^A-Za-z0-9_-]', '', os.path.splitext(os.path.basename(t))[0])
@@ -1373,7 +1580,7 @@ def build_airframe(aid, af, src, out_dir):
                     name = f'{fam}/{aid}-{stem}-{n}.jpg'; n += 1
                 written[t] = name
                 lv_bytes.append(save_texture(t, os.path.join(out_dir, name), slot_px.get(slot, slot_px.get('*', af.get('tex_max', TEX_MAX))),
-                                             blank=regs.get(lid) if slot == reg_slot else None))
+                                             blank=(list(regs.get(lid, [])) + list(wipes.get(lid, []))) if slot == reg_slot else None))
             files[slot] = written[t]
         if files:
             lv_out[lid] = {'name': L['name'], 'source': L['stem'], 'files': files, 'repo': L['repo']}
@@ -1385,6 +1592,9 @@ def build_airframe(aid, af, src, out_dir):
             L['files'].setdefault(slot, f)
 
     reg_general, reg_by = reg_spots(groups, group_tex, origin, af.get('reg_at', 0.84), regs, 'livery:' + reg_slot)
+    for lid in af.get('liveries', {}).get('reg_left', []):
+        if lid in lv_out and lid not in regs:
+            reg_by[lid] = []                              # still wears its painted one: add none
     header = {
         'v': 1, 'id': aid, 'name': af['name'], 'span': round(float(span), 2), 'len': round(float(length), 2),
         'height': round(float(height), 2), 'step': step, 'min': [float(x) for x in lo_o],
@@ -1508,9 +1718,11 @@ def cmd_build(args):
     index['airframes'] = {k: v for k, v in index['airframes'].items() if k in AIRFRAMES}
     index['airframes'] = {k: index['airframes'][k] for k in AIRFRAMES if k in index['airframes']}
     options = {}
-    for aid, a in index['airframes'].items():
-        for t in a['types']:
-            options.setdefault(t, []).append(aid)
+    for first in (True, False):                      # the airframe built for a type comes before stand-ins
+        for aid, a in index['airframes'].items():
+            for t in a['types']:
+                if (t == a['types'][0]) == first:
+                    options.setdefault(t, []).append(aid)
     # `types` names the first choice for a type; `typeOptions` lists every airframe that can stand for
     # it, in order: the viewer takes the first one that has the airline's livery (engine variants).
     index['types'] = {t: v[0] for t, v in options.items()}

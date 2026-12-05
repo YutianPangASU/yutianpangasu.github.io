@@ -117,7 +117,22 @@ export function liveryFor(info) {
   return { name: '', tail: PALETTE[hash(seed) % PALETTE.length], body: '#ffffff' };
 }
 
+// Surface radar says only "vehicle", never which kind. Each one is therefore given a plausible
+// piece of ramp equipment, picked from its identifier so that it keeps its shape while tracked.
+const VEHICLE_MIX = [['baggage', 34], ['cargo', 14], ['pickup', 24], ['pushback', 16], ['fuel', 12]];
+
+function vehicleKind(info) {
+  if (info.category === 'C1') return 'fire';
+  let n = hash(String(info.hex || info.flight || '')) % 100;
+  for (const [kind, share] of VEHICLE_MIX) { if (n < share) return kind; n -= share; }
+  return 'pickup';
+}
+
 export function specFor(info) {
+  if (!TYPES[(info.t || '').toUpperCase()] && (info.category === 'C1' || info.category === 'C2')) {
+    const kind = vehicleKind(info);
+    return { layout: 'vehicle', kind, span: 2.5, len: 6, key: `veh:${kind}` };
+  }
   const t = TYPES[(info.t || '').toUpperCase()] || CATEGORY_FALLBACK[info.category] || CATEGORY_FALLBACK.A3;
   return { layout: t[0], span: t[1], len: t[2], key: TYPES[info.t] ? info.t : `cat:${info.category || 'A3'}` };
 }
@@ -228,6 +243,137 @@ const WHITE = [1, 1, 1], WING = [0.80, 0.82, 0.84], ENGINE = [0.74, 0.76, 0.79],
 const GLASS = [0.6, 0.62, 0.65], COCKPIT = [0.12, 0.16, 0.22];
 const tan = d => Math.tan(d * Math.PI / 180);
 
+// ---------------------------------------------------------------- ground vehicles
+// Built nose at z = 0 and running back along +z, then centred. Dimensions in metres.
+
+const TYRE = [0.07, 0.07, 0.08], STEEL = [0.4, 0.42, 0.45], PANEL = [0.93, 0.94, 0.95], SAFETY = [0.95, 0.72, 0.08];
+const ALU = [0.76, 0.78, 0.8], SEAT = [0.15, 0.15, 0.17], TANK = [0.86, 0.88, 0.9], LIME = [0.8, 0.86, 0.2];
+const BAGS = [[0.14, 0.14, 0.17], [0.46, 0.1, 0.1], [0.1, 0.2, 0.42], [0.27, 0.27, 0.29], [0.1, 0.3, 0.2]];
+
+// One axle: a pair of wheels standing on the ground, `width` over the outside of the tyres.
+function axle(r, w, width, z) {
+  return [-1, 1].map(s => {
+    const g = new THREE.CylinderGeometry(r, r, w, 14);
+    g.rotateZ(Math.PI / 2);
+    g.translate(s * (width - w) / 2, r, z);
+    return paint(g, TYRE);
+  });
+}
+
+// A side profile, given as [z, y] corners, extruded across the vehicle: sloped bonnets and cabs.
+function prism(pts, w, rgb, x = 0) {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y))), { depth: w, bevelEnabled: false });
+  g.rotateY(Math.PI / 2);
+  g.translate(x - w / 2, 0, 0);
+  return paint(g, rgb);
+}
+
+function tractor(rgb) {              // baggage tractor: 3.1 m, open cab under a canopy
+  const p = [box(1.36, 0.42, 3.1, 0, 0.56, 1.55, rgb)];
+  p.push(prism([[0, 0.77], [0, 0.98], [1.05, 1.14], [1.05, 0.77]], 1.3, rgb));
+  p.push(box(1.36, 0.3, 0.85, 0, 0.92, 2.67, rgb));
+  p.push(box(1.1, 0.12, 0.5, 0, 0.84, 1.75, SEAT), box(1.1, 0.5, 0.1, 0, 1.1, 2.05, SEAT));
+  p.push(box(0.05, 0.5, 0.05, -0.3, 1.2, 1.2, SEAT), box(0.3, 0.05, 0.3, -0.3, 1.46, 1.2, SEAT));
+  for (const s of [-1, 1]) for (const z of [1.08, 2.2]) p.push(box(0.05, 1.14, 0.05, s * 0.63, 1.36, z, SEAT));
+  p.push(box(1.4, 0.06, 1.5, 0, 1.95, 1.65, rgb));
+  p.push(box(1.4, 0.16, 0.08, 0, 0.5, -0.03, SEAT), box(1.4, 0.16, 0.08, 0, 0.5, 3.13, SEAT));
+  p.push(...axle(0.32, 0.26, 1.5, 0.62), ...axle(0.32, 0.26, 1.5, 2.5));
+  return p;
+}
+
+function baggageCart(z0, n) {        // covered cart, 3 m, loaded with bags
+  const zc = z0 + 1.5;
+  const p = [box(1.5, 0.1, 3.0, 0, 0.52, zc, STEEL)];
+  p.push(box(1.5, 1.2, 0.05, 0, 1.17, z0 + 0.025, PANEL), box(1.5, 1.2, 0.05, 0, 1.17, z0 + 2.975, PANEL));
+  p.push(box(1.56, 0.06, 3.06, 0, 1.8, zc, PANEL));
+  for (const s of [-1, 1]) p.push(box(0.04, 1.2, 0.04, s * 0.73, 1.17, zc, STEEL));
+  for (let i = 0; i < 5; i++) {
+    const h = 0.35 + ((n * 7 + i * 3) % 5) * 0.13;
+    p.push(box(1.3 - (i % 2) * 0.12, h, 0.5, 0, 0.57 + h / 2, z0 + 0.38 + i * 0.56, BAGS[(n + i * 2) % 5]));
+  }
+  p.push(...axle(0.2, 0.16, 1.44, z0 + 0.5), ...axle(0.2, 0.16, 1.44, z0 + 2.5));
+  return p;
+}
+
+function containerDolly(z0) {        // flat dolly carrying an LD3 container
+  const p = [box(1.7, 0.12, 2.6, 0, 0.5, z0 + 1.3, STEEL)];
+  const a = z0 + 0.3;
+  p.push(prism([[a, 0.57], [a, 2.2], [a + 2.0, 2.2], [a + 2.0, 1.1], [a + 1.56, 0.57]], 1.53, ALU));
+  p.push(prism([[a + 0.12, 0.75], [a + 0.12, 2.05], [a + 1.4, 2.05], [a + 1.4, 0.75]], 1.55, [0.62, 0.64, 0.67]));
+  p.push(...axle(0.18, 0.16, 1.6, z0 + 0.45), ...axle(0.18, 0.16, 1.6, z0 + 2.15));
+  return p;
+}
+
+function train(rgb, wagon, pitch) {
+  const p = tractor(rgb);
+  for (let i = 0; i < 3; i++) {
+    const z0 = 3.1 + 0.7 + i * pitch;
+    p.push(box(0.07, 0.07, 0.9, 0, 0.42, z0 - 0.35, SEAT), ...wagon(z0, i));
+  }
+  return { parts: p, beacon: [0, 2.08, 1.65], head: [0.45, 0.9, 0], tail: [0.6, 0.6, 3.8 + 3 * pitch - 0.7] };
+}
+
+const VEHICLES = {
+  baggage: () => train(PANEL, baggageCart, 3.7),
+  cargo: () => train(SAFETY, containerDolly, 3.3),
+
+  pickup() {                         // airport operations pickup with a light bar
+    const p = [box(2.0, 0.62, 5.6, 0, 0.8, 2.8, PANEL), box(2.03, 0.14, 5.3, 0, 0.9, 2.8, SAFETY)];
+    p.push(box(1.9, 0.14, 1.55, 0, 1.16, 0.8, PANEL));
+    p.push(prism([[1.5, 1.11], [2.2, 1.84], [3.7, 1.84], [3.8, 1.11]], 1.84, PANEL));
+    p.push(prism([[1.61, 1.25], [2.12, 1.78], [3.73, 1.78], [3.8, 1.25]], 1.88, COCKPIT));
+    for (const s of [-1, 1]) p.push(box(0.08, 0.3, 1.75, s * 0.96, 1.26, 4.7, PANEL));
+    p.push(box(2.0, 0.3, 0.08, 0, 1.26, 5.56, PANEL), box(1.1, 0.1, 0.22, 0, 1.9, 2.9, [1, 0.6, 0.08]));
+    p.push(box(1.7, 0.2, 0.06, 0, 0.75, -0.02, SEAT));
+    p.push(...axle(0.4, 0.3, 2.1, 1.0), ...axle(0.4, 0.3, 2.1, 4.5));
+    return { parts: p, beacon: [0, 2.0, 2.9], head: [0.75, 0.95, 0], tail: [0.85, 1.0, 5.6] };
+  },
+
+  pushback() {                       // conventional pushback tractor: low, wide and heavy
+    const p = [box(3.0, 0.8, 7.0, 0, 0.85, 3.5, PANEL), box(3.04, 0.22, 7.04, 0, 0.6, 3.5, SAFETY)];
+    p.push(box(1.3, 0.95, 1.6, -0.75, 1.72, 1.5, PANEL), box(1.34, 0.5, 1.64, -0.75, 1.85, 1.5, COCKPIT));
+    p.push(box(1.4, 0.07, 1.7, -0.75, 2.23, 1.5, PANEL));
+    p.push(box(1.25, 0.28, 2.8, 0.65, 1.38, 4.7, STEEL), box(0.5, 0.25, 0.5, 0, 0.7, -0.2, STEEL), box(0.5, 0.25, 0.5, 0, 0.7, 7.2, STEEL));
+    p.push(...axle(0.6, 0.5, 3.3, 1.5), ...axle(0.6, 0.5, 3.3, 5.5));
+    return { parts: p, beacon: [-0.75, 2.4, 1.5], head: [1.1, 1.0, 0], tail: [1.1, 1.0, 7.0] };
+  },
+
+  fuel() {                           // refuelling truck
+    const p = [box(2.2, 0.3, 10, 0, 0.9, 5, STEEL), box(2.4, 1.7, 1.9, 0, 1.9, 0.95, PANEL)];
+    p.push(box(2.44, 0.7, 1.2, 0, 2.2, 0.58, COCKPIT));
+    p.push(tube(1.15, 1.15, 6.6, 0, 2.2, 5.5, TANK, 20), box(2.2, 0.5, 6.6, 0, 1.25, 5.5, STEEL));
+    p.push(box(2.36, 0.22, 6.2, 0, 2.2, 5.5, [0.1, 0.33, 0.58]), box(2.4, 1.3, 1.1, 0, 1.7, 9.4, PANEL));
+    p.push(box(0.7, 0.08, 6.0, 0, 3.37, 5.5, STEEL));
+    p.push(...axle(0.5, 0.35, 2.5, 1.0), ...axle(0.5, 0.35, 2.5, 7.3), ...axle(0.5, 0.35, 2.5, 8.5));
+    return { parts: p, beacon: [0, 2.9, 0.95], head: [0.9, 1.3, 0], tail: [1.0, 1.3, 10] };
+  },
+
+  fire() {                           // airport rescue and firefighting truck
+    const p = [prism([[0, 0.7], [0, 1.9], [0.9, 3.2], [11.5, 3.2], [11.5, 0.7]], 3.0, LIME)];
+    p.push(prism([[0.08, 2.05], [0.775, 3.05], [2.2, 3.05], [2.2, 2.05]], 3.04, COCKPIT));
+    p.push(box(3.04, 0.3, 9.0, 0, 1.5, 6.9, [0.8, 0.1, 0.08]));
+    p.push(box(0.5, 0.4, 0.5, 0, 3.4, 1.9, STEEL), tube(0.08, 0.08, 1.6, 0, 3.5, 1.1, STEEL, 8));
+    p.push(...axle(0.7, 0.5, 3.2, 1.8), ...axle(0.7, 0.5, 3.2, 5.8), ...axle(0.7, 0.5, 3.2, 9.6));
+    return { parts: p, beacon: [0, 3.35, 2.6], beaconColor: [1, 0.12, 0.1], head: [1.2, 1.3, 0], tail: [1.3, 1.3, 11.5] };
+  },
+};
+
+function buildVehicle(kind) {
+  const v = (VEHICLES[kind] || VEHICLES.pickup)();
+  const body = merge(v.parts);
+  body.computeBoundingBox();
+  const bb = body.boundingBox, mid = (bb.min.z + bb.max.z) / 2;
+  body.translate(0, 0, -mid);
+  body.computeBoundingSphere();
+  const lights = [];
+  for (const s of [-1, 1]) {
+    lights.push([s * v.head[0], v.head[1], v.head[2] - mid, 1, 0.95, 0.8], [s * v.tail[0], v.tail[1], v.tail[2] - mid, 1, 0.08, 0.06]);
+  }
+  return { body, accent: null, glass: null, gear: null, span: bb.max.x - bb.min.x, len: bb.max.z - bb.min.z, R: 1,
+    groundOffset: 0, lights, beacon: [v.beacon[0], v.beacon[1], v.beacon[2] - mid], beaconColor: v.beaconColor || [1, 0.6, 0.05],
+    vehicle: true, kind };
+}
+
 // ---------------------------------------------------------------- airframes
 
 function buildAirframe(spec) {
@@ -237,10 +383,7 @@ function buildAirframe(spec) {
   let R, groundOffset;
   const lights = [];
 
-  if (layout === 'vehicle') {
-    body.push(box(span, 2, len, 0, 1, 0, [0.9, 0.75, 0.15]));
-    return { body: merge(body), accent: null, glass: null, gear: null, span, len, R: 1, groundOffset: 0, lights: [[0, 2.2, 0, 1, 0.6, 0.1]] };
-  }
+  if (layout === 'vehicle') return buildVehicle(spec.kind);
 
   if (layout === 'heli') {
     R = L * 0.085;
@@ -416,7 +559,7 @@ export function createAircraftObject(info) {
     group.add(mesh);
     return mesh;
   };
-  add(model.body, lambert(livery.body), 'body');
+  add(model.body, lambert(model.vehicle ? '#ffffff' : livery.body), 'body');
   add(model.accent, lambert(livery.tail), 'accent');
   const gear = add(model.gear, lambert('#ffffff'), 'gear');
   const glassMesh = add(model.glass, glassMat, 'glass');

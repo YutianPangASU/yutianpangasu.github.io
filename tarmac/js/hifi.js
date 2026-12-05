@@ -23,6 +23,20 @@ const HOUSE_PAINT = true;
 // Operators flying under a larger airline's colours.
 const PAINTED_AS = { ENY: 'AAL', JIA: 'AAL', PDT: 'AAL', EDV: 'DAL', ASH: 'UAL', GJS: 'UAL', QXE: 'ASA', ROU: 'ACA', JZA: 'ACA' };
 
+// SkyWest and Republic fly for several majors under one callsign, so the callsign cannot say whose
+// colours an aircraft wears. The registered owner in the feed often can: the majors own many of the
+// regional jets flown for them. Without such a hint these two get house paint.
+const FEEDERS = new Set(['SKW', 'RPA']);
+const OWNER_HINTS = [[/\bUNITED AIR/, 'UAL'], [/\bAMERICAN AIRLINES/, 'AAL'], [/\bDELTA AIR/, 'DAL'], [/\bALASKA AIR/, 'ASA']];
+
+function paintedAs(code, info) {
+  if (PAINTED_AS[code]) return PAINTED_AS[code];
+  if (!FEEDERS.has(code)) return null;
+  const owner = String(info.ownOp || '').toUpperCase();
+  const hit = OWNER_HINTS.find(([rx]) => rx.test(owner));
+  return hit ? hit[1] : null;
+}
+
 function loadIndex() {
   indexState = 1;
   fetch(new URL('index.json', BASE)).then(r => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
@@ -39,16 +53,18 @@ export function hifiFor(info) {
   const options = (index.typeOptions && index.typeOptions[t]) || (index.types[t] ? [index.types[t]] : []);
   if (!options.length) return null;
   const code = airlineOf(info.flight);
+  const brand = paintedAs(code, info);
   // Several airframes can stand for one type (engine makes): take the first that has this airline's paint.
   let id = options[0], livery = 'default';
   for (const o of options) {
     const lv = index.airframes[o].liveries || {};
-    const hit = lv[code] ? code : lv[PAINTED_AS[code]] ? PAINTED_AS[code] : null;
+    const hit = lv[brand] ? brand : lv[code] ? code : null;
     if (hit) { id = o; livery = hit; break; }
   }
   const liveries = index.airframes[id].liveries || {};
   if (!liveries[livery]) return null;                    // some airframes have no neutral paint at all
-  const house = livery === 'default' ? liveryFor(info) : null;
+  // House paint takes the colour of the airline whose brand the aircraft flies under, when that is known.
+  const house = livery === 'default' ? liveryFor(brand && FEEDERS.has(code) ? { flight: `${brand}0`, hex: info.hex } : info) : null;
   const tint = house && house.name && HOUSE_PAINT ? house.tail : null;
   return { id, livery, tint, files: liveries[livery] || {}, key: `${id}|${livery}|${tint || ''}|${regOf(info)}` };
 }
@@ -121,7 +137,8 @@ function paintIsLight(file, uv) {
 }
 
 function addRegistration(group, head, livery, reg, fileOf) {
-  // Where this livery had a registration painted, or else the general spot on the rear fuselage.
+  // Where this livery had a registration painted, or else the general spot on the rear fuselage. An empty
+  // list means the livery still wears a painted one that could not be removed: add none, never two.
   for (const spot of (head.regBy && head.regBy[livery]) || head.reg || []) {
     const m = regMaterial(reg, paintIsLight(fileOf({ tex: spot.tex }), spot.uv));
     const mesh = new THREE.Mesh(regPlane, m);

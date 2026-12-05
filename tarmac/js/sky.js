@@ -1,7 +1,7 @@
 // Sky, sun, fog and cloud layers. Lighting follows the real sun for the airport's
 // position and the current time; haze and cloud come from the live METAR.
 import * as THREE from 'three';
-import { sunPosition, clamp, DEG, FT } from './geo.js';
+import { sunPosition, clamp, DEG, FT, EARTH_R } from './geo.js';
 
 // Keyframes by sun elevation (degrees): zenith, horizon, sunlight colour, sun strength,
 // ambient strength, and the multiplier applied to the aerial imagery.
@@ -26,19 +26,20 @@ void main() {
 }`;
 const skyFrag = `
 uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sunColor; uniform vec3 sunDir;
-uniform float starAmount; uniform float sunAmount;
+uniform float starAmount; uniform float sunAmount; uniform float space;
 varying vec3 vDir;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main() {
   vec3 d = normalize(vDir);
   float h = clamp(d.y, 0.0, 1.0);
-  vec3 col = mix(horizon, zenith, pow(h, 0.45));
+  vec3 col = mix(mix(horizon, zenith, pow(h, 0.45)), vec3(0.004, 0.006, 0.012), space);
   float s = max(dot(d, sunDir), 0.0);
   col += sunColor * sunAmount * (pow(s, 6.0) * 0.18 + pow(s, 90.0) * 0.5 + smoothstep(0.99985, 0.99995, s) * 3.0);
-  if (starAmount > 0.01 && d.y > 0.0) {
-    vec3 g = floor(d * 260.0);
-    float st = step(0.9975, hash(g)) * (0.4 + 0.6 * hash(g + 7.0));
-    col += vec3(st) * starAmount * smoothstep(0.0, 0.25, d.y);
+  float stars = max(starAmount, space);
+  if (stars > 0.01 && (d.y > 0.0 || space > 0.0)) {
+    vec3 q = d * 260.0, g = floor(q);
+    float st = step(0.9975, hash(g)) * (0.4 + 0.6 * hash(g + 7.0)) * smoothstep(0.42, 0.08, length(fract(q) - 0.5));
+    col += vec3(st) * stars * max(smoothstep(0.0, 0.25, d.y), space);
   }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -103,7 +104,7 @@ export class Sky {
 
     this.uniforms = {
       zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunColor: { value: new THREE.Color() },
-      sunDir: { value: this.sunDir }, starAmount: { value: 0 }, sunAmount: { value: 1 },
+      sunDir: { value: this.sunDir }, starAmount: { value: 0 }, sunAmount: { value: 1 }, space: { value: 0 },
     };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: skyVert, fragmentShader: skyFrag,
@@ -190,7 +191,7 @@ export class Sky {
     this.ground.copy(k.ground).multiplyScalar(1 - c * 0.22);
     this.scene.fog.color.copy(k.horizon);
     const d50 = this.visM >= 16000 ? 75000 : clamp(this.visM * 2.5, 1500, 60000);
-    this.scene.fog.density = 0.83 / d50;
+    this.fogBase = 0.83 / d50;
     const cloudCol = new THREE.Color(1, 1, 1).multiplyScalar(clamp(k.amb * 1.25, 0.08, 1)).lerp(k.horizon, 0.25);
     for (const l of this.layers) {
       l.material.uniforms.color.value.copy(cloudCol);
@@ -203,6 +204,15 @@ export class Sky {
     const now = performance.now();
     if (this.mode === 'live' && now - this.lastCalc > 20000) { this.lastCalc = now; this.recalc(); }
     this.dome.position.copy(camera.position);
+    // Haze is a shallow layer: the higher the camera, the less of it there is to look through.
+    // Far enough up the sky turns to space.
+    const p = camera.position;
+    const up = Math.max(p.y - this.fieldElev, 1), layer = 4000;
+    this.scene.fog.density = (this.fogBase || 1.1e-5) * layer * (1 - Math.exp(-up / layer)) / up;
+    const alt = Math.hypot(p.x, p.y + EARTH_R, p.z) - EARTH_R;
+    const space = clamp((alt - 40000) / 260000, 0, 1);
+    this.uniforms.space.value = space * space * (3 - 2 * space);
+    this.clouds.visible = alt < 150000 && this.cloudsOn !== false;
     this.dome.scale.setScalar(camera.far * 0.5);
     this.sun.position.copy(camera.position).addScaledVector(this.sunDir.y > 0.02 ? this.sunDir : new THREE.Vector3(0, 1, 0), 1000);
     this.sun.target.position.copy(camera.position);
@@ -212,7 +222,7 @@ export class Sky {
       l.material.uniforms.centre.value.set(camera.position.x, camera.position.z);
       // Seen from above, a cloud deck thins out so it never hides the airfield completely.
       const above = clamp((camera.position.y - l.position.y) / 400, 0, 1);
-      l.material.uniforms.opacity.value = 0.92 - 0.62 * above;
+      l.material.uniforms.opacity.value = (0.92 - 0.62 * above) * clamp(1.5 - alt / 100000, 0, 1);
     }
   }
 }

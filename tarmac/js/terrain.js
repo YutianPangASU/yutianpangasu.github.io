@@ -1,9 +1,11 @@
 // Streaming terrain: a quadtree of web-mercator tiles, each draped over elevation data.
 // Tiles refine around the camera and always stay sharp over the airfield itself.
 import * as THREE from 'three';
-import { tileX, tileY, tileLon, tileLat } from './geo.js';
+import { tileX, tileY, tileLon, tileLat, EARTH_R, DEG, clamp } from './geo.js';
 
-const ROOT_Z = 7;
+const ROOT_Z = 2;              // the whole Earth: sixteen tiles
+const EAGER_Z = 8;             // down to here, tiles are requested without waiting for their parents
+const GLOBE_FROM = 80000, GLOBE_FULL = 250000;   // camera distance over which the flat map curves into a globe
 const DEM_MAX_Z = 14;
 const SPLIT_K = 2.4;           // split a tile when the camera is closer than K tile widths
 const MAX_INFLIGHT = 10;
@@ -40,26 +42,124 @@ export class Terrain {
     this.canvas = new OffscreenCanvas(256, 256);
     this.ctx2d = this.canvas.getContext('2d', { willReadFrequently: true });
 
-    const rx = Math.floor(tileX(proj.lon0, ROOT_Z));
-    const ry = Math.floor(tileY(proj.lat0, ROOT_Z));
+    // Close to the airport the world is drawn flat. As the camera pulls away every tile is bent
+    // onto the sphere in the vertex shader, so the same map closes up into the Earth.
+    this.sin0 = Math.sin(proj.lat0 * DEG);
+    this.cos0 = Math.cos(proj.lat0 * DEG);
+    this.globeK = 0;
+    this.uniforms = {
+      uGlobe: { value: 0 },
+      uGeo: { value: new THREE.Vector4(proj.lat0 * DEG, 1 / (EARTH_R * this.cos0), 1 / EARTH_R, EARTH_R) },
+      uTrig: { value: new THREE.Vector2(this.sin0, this.cos0) },
+      uSun: { value: new THREE.Vector3(0, 1, 0) },
+    };
+    this.tmpG = new THREE.Vector3();
+    this.buildGlobe(scene);
+
     this.roots = [];
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) this.roots.push(this.makeNode(ROOT_Z, rx + dx, ry + dy));
-    }
+    const n = 2 ** ROOT_Z;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) this.roots.push(this.makeNode(ROOT_Z, x, y));
   }
+
+  // Where a point of the flat map lies once the map is wrapped onto the sphere.
+  globePoint(x, y, z, out) {
+    const dphi = -z / EARTH_R, dlam = x / (EARTH_R * this.cos0);
+    const cp = Math.cos(this.proj.lat0 * DEG + dphi);
+    const hl = 1 - Math.cos(dlam), hp = 1 - Math.cos(dphi);
+    const u1 = -hp - this.cos0 * cp * hl;
+    return out.set((EARTH_R + y) * cp * Math.sin(dlam), y * (1 + u1) + EARTH_R * u1,
+      -(EARTH_R + y) * (Math.sin(dphi) + this.sin0 * cp * hl));
+  }
+
+  // Patch a tile material: bend onto the sphere, and light the globe by the real sun.
+  bend(mat) {
+    mat.customProgramCacheKey = () => 'tarmac-globe';
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, this.uniforms);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>
+uniform float uGlobe; uniform vec4 uGeo; uniform vec2 uTrig; uniform vec3 uSun; varying float vDay;`)
+        .replace('#include <project_vertex>', `
+vec4 wp = modelMatrix * vec4(transformed, 1.0);
+float dphi = -wp.z * uGeo.z, dlam = wp.x * uGeo.y;
+float cp = cos(uGeo.x + dphi);
+float hl = sin(dlam * 0.5); hl = 2.0 * hl * hl;
+float hp = sin(dphi * 0.5); hp = 2.0 * hp * hp;
+float ge = cp * sin(dlam), gn = sin(dphi) + uTrig.x * cp * hl, gu = -hp - uTrig.y * cp * hl;
+vec3 gp = vec3((uGeo.w + wp.y) * ge, wp.y * (1.0 + gu) + uGeo.w * gu, -(uGeo.w + wp.y) * gn);
+vDay = smoothstep(-0.1, 0.22, dot(vec3(ge, 1.0 + gu, -gn), uSun));
+wp.xyz = mix(wp.xyz, gp, uGlobe);
+vec4 mvPosition = viewMatrix * wp;
+gl_Position = projectionMatrix * mvPosition;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uGlobe; varying float vDay;')
+        .replace('vec4 diffuseColor = vec4( diffuse, opacity );',
+          'vec4 diffuseColor = vec4( mix( diffuse, mix( vec3( 0.09, 0.11, 0.17 ), vec3( 1.0 ), vDay ), uGlobe ), opacity );');
+    };
+    return mat;
+  }
+
+  // What lies under and around the tiles once the map is a globe: a dark ocean so that a tile
+  // still loading never shows the far side through it, ice beyond the last row of tiles, and a
+  // thin blue rim of atmosphere.
+  buildGlobe(scene) {
+    const pole = new THREE.Vector3(0, this.sin0, -this.cos0);
+    const u = { uGlobe: this.uniforms.uGlobe, uSun: this.uniforms.uSun, uPole: { value: pole } };
+    const vert = `
+varying vec3 vN; varying vec3 vV;
+void main() {
+  vN = normalize(position);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vV = vec3(dot(normalize(normalMatrix * vN), normalize(-mv.xyz)));   // how squarely the surface faces the eye
+  gl_Position = projectionMatrix * mv;
+}`;
+    const centre = new THREE.Vector3(0, -EARTH_R, 0);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R - 30000, 96, 48), new THREE.ShaderMaterial({
+      uniforms: u, vertexShader: vert, fog: false, fragmentShader: `
+uniform vec3 uSun; uniform vec3 uPole; varying vec3 vN;
+void main() {
+  float day = smoothstep(-0.1, 0.22, dot(vN, uSun));
+  vec3 c = mix(vec3(0.02, 0.07, 0.14), vec3(0.86, 0.9, 0.94), smoothstep(0.990, 0.995, abs(dot(vN, uPole))));
+  gl_FragColor = vec4(c * mix(0.12, 1.0, day), 1.0);
+  #include <colorspace_fragment>
+}` }));
+    const air = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R * 1.028, 96, 48), new THREE.ShaderMaterial({
+      uniforms: u, vertexShader: vert, fog: false, side: THREE.BackSide, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, fragmentShader: `
+uniform float uGlobe; uniform vec3 uSun; varying vec3 vN; varying vec3 vV;
+void main() {
+  float rim = pow(smoothstep(0.0, 0.235, abs(vV.x)), 2.2);
+  float lit = smoothstep(-0.25, 0.3, dot(vN, uSun));
+  gl_FragColor = vec4(vec3(0.3, 0.56, 1.0) * rim * (0.08 + 0.92 * lit) * uGlobe, 1.0);
+  #include <colorspace_fragment>
+}` }));
+    air.renderOrder = 6;
+    this.globe = new THREE.Group();
+    this.globe.name = 'globe';
+    for (const m of [core, air]) { m.position.copy(centre); m.frustumCulled = false; this.globe.add(m); }
+    this.globe.visible = false;
+    scene.add(this.globe);
+  }
+
+  setSun(dir) { this.uniforms.uSun.value.copy(dir); }
 
   makeNode(z, x, y) {
     const p = this.proj;
-    const lonW = tileLon(x, z), lonE = tileLon(x + 1, z);
+    // Tiles on the other side of the date line are laid out on the nearer side of the airport.
+    let lonW = tileLon(x, z), lonE = tileLon(x + 1, z);
+    const mid = (lonW + lonE) / 2 - p.lon0;
+    const wrap = mid > 180 ? -360 : mid < -180 ? 360 : 0;
+    lonW += wrap; lonE += wrap;
     const x0 = p.x(lonW), x1 = p.x(lonE);
     const z0 = p.z(tileLat(y, z)), z1 = p.z(tileLat(y + 1, z));
     const node = {
-      z, x, y, lonW, lonE,
+      z, x, y, lonW, lonE, wrap, g: new THREE.Vector3(),
       cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2,
       size: Math.max(x1 - x0, z1 - z0),
       state: 'new', mesh: null, children: null, seen: 0, retryAt: 0, noSplit: false, elev: this.baseElev,
     };
     node.elev = this.heightAt(node.cx, node.cz);
+    this.globePoint(node.cx, node.elev, node.cz, node.g);
     return node;
   }
 
@@ -174,7 +274,7 @@ export class Terrain {
       const fy = (tileY(lat, dz) - dy) * 256 - 0.5;
       for (let i = 0; i <= n; i++) {
         const lon = node.lonW + (node.lonE - node.lonW) * (i / n);
-        const h = dem ? Terrain.sample(dem, (tileX(lon, dz) - dx) * 256 - 0.5, fy) : this.baseElev;
+        const h = dem ? Terrain.sample(dem, (tileX(lon - node.wrap, dz) - dx) * 256 - 0.5, fy) : this.baseElev;
         const k = j * w + i;
         pos[k * 3] = p.x(lon) - node.cx;
         pos[k * 3 + 1] = h;
@@ -212,7 +312,7 @@ export class Terrain {
       tex.needsUpdate = true;
     }
     node.share = { tex, u0, v0, us };
-    const mat = new THREE.MeshBasicMaterial({ map: tex, color: this.tint, side: THREE.DoubleSide });
+    const mat = this.bend(new THREE.MeshBasicMaterial({ map: tex, color: this.tint, side: THREE.DoubleSide }));
     const mesh = new THREE.Mesh(geom, mat);
     mesh.position.set(node.cx, 0, node.cz);
     mesh.matrixAutoUpdate = false;
@@ -221,6 +321,7 @@ export class Terrain {
     mesh.userData.bitmap = bitmap;
     mesh.userData.ownsTexture = !share;
     node.elev = pos[(Math.floor(n / 2) * w + Math.floor(n / 2)) * 3 + 1];
+    this.globePoint(node.cx, node.elev, node.cz, node.g);
     return mesh;
   }
 
@@ -264,6 +365,7 @@ export class Terrain {
 
   dist(node) {
     const c = this.cam;
+    if (this.globeK > 0.5) return Math.max(c.distanceTo(node.g) - node.size * 0.5, 0);
     const dx = Math.max(Math.abs(c.x - node.cx) - node.hx, 0);
     const dz = Math.max(Math.abs(c.z - node.cz) - node.hz, 0);
     return Math.hypot(dx, dz, c.y - node.elev);
@@ -273,7 +375,7 @@ export class Terrain {
     const d = this.dist(node);
     if (d < node.size * SPLIT_K) {
       if (d < node.size * 0.8) return true;
-      this.sphere.center.set(node.cx, node.elev, node.cz);
+      if (this.globeK > 0.5) this.sphere.center.copy(node.g); else this.sphere.center.set(node.cx, node.elev, node.cz);
       this.sphere.radius = node.size * 0.75 + 300;
       if (this.frustum.intersectsSphere(this.sphere)) return true;
     }
@@ -281,26 +383,41 @@ export class Terrain {
       Math.abs(node.cx) - node.hx < AIRFIELD_RADIUS && Math.abs(node.cz) - node.hz < AIRFIELD_RADIUS;
   }
 
+  split(node) {
+    if (node.children) return;
+    const z = node.z + 1, x = node.x * 2, y = node.y * 2;
+    node.children = [this.makeNode(z, x, y), this.makeNode(z, x + 1, y),
+      this.makeNode(z, x, y + 1), this.makeNode(z, x + 1, y + 1)];
+    for (const c of node.children) c.parent = node;
+  }
+
+  // The coarse levels between the whole Earth and the airport are fetched side by side, so the
+  // deeper tree costs no extra waiting when the page opens.
+  warm(node, now) {
+    node.seen = now;
+    this.request(node, now);
+    if (node.z >= EAGER_Z || node.noSplit || !this.wantSplit(node)) return;
+    this.split(node);
+    for (const c of node.children) this.warm(c, now);
+  }
+
   select(node, now, out) {
     node.seen = now;
     this.request(node, now);
     if (node.z < this.imagery.maxZ && !node.noSplit && this.wantSplit(node)) {
-      if (!node.children) {
-        const z = node.z + 1, x = node.x * 2, y = node.y * 2;
-        node.children = [this.makeNode(z, x, y), this.makeNode(z, x + 1, y),
-          this.makeNode(z, x, y + 1), this.makeNode(z, x + 1, y + 1)];
-        for (const c of node.children) c.parent = node;
-      }
+      this.split(node);
+      const eager = node.z < EAGER_Z;
       let ready = true;
       for (const c of node.children) {
         c.seen = now;
-        if (node.state === 'ready') this.request(c, now);
+        if (node.state === 'ready' || eager) this.request(c, now);
         if (c.state !== 'ready') ready = false;
       }
       if (ready) {
         for (const c of node.children) this.select(c, now, out);
         return;
       }
+      if (eager) for (const c of node.children) if (c.state !== 'ready') this.warm(c, now);
     }
     if (node.state === 'ready') out.add(node.mesh);
   }
@@ -354,12 +471,16 @@ export class Terrain {
     this.frame++;
     this.cam.copy(camera.position);
     this.camToField = Math.hypot(this.cam.x, this.cam.z);
+    const gk = clamp((this.cam.length() - GLOBE_FROM) / (GLOBE_FULL - GLOBE_FROM), 0, 1);
+    this.globeK = this.uniforms.uGlobe.value = gk * gk * (3 - 2 * gk);
+    this.globe.visible = this.globeK > 0;
     this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pm);
     const next = new Set();
     for (const r of this.roots) this.select(r, now, next);
     for (const m of this.visible) if (!next.has(m)) m.visible = false;
-    for (const m of next) m.visible = true;
+    const cull = this.globeK === 0;           // a bent tile is no longer where its bounding sphere says
+    for (const m of next) { m.visible = true; m.frustumCulled = cull; }
     this.visible = next;
     this.pump(now);
     this.pending = this.queue.length + this.inflight;

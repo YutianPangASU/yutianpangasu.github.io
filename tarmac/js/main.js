@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CSS2DRenderer } from '../lib/CSS2DRenderer.js';
+import { CSS2DRenderer, CSS2DObject } from '../lib/CSS2DRenderer.js';
 import { Projection } from './geo.js';
 import { Terrain } from './terrain.js';
 import { buildAirport } from './airport.js';
@@ -117,9 +117,21 @@ async function boot() {
   const audio = new AtcAudio({ icao, configured: (cfg.audio || {})[icao] });
   let airport = null;
 
+  // From far enough out the airfield is a speck: a pin marks where it is on the globe.
+  const pinEl = document.createElement('div');
+  pinEl.className = 'ap-pin';
+  pinEl.innerHTML = '<i></i><b></b>';
+  pinEl.lastChild.textContent = icao;
+  const pin = new CSS2DObject(pinEl);
+  pin.center.set(0, 0.5);
+  pin.position.set(0, meta.elev, 0);
+  pin.visible = false;
+  scene.add(pin);
+
   const state = { buildings: true, overlay: !us, clouds: true };
   sky.onChange(s => {
     terrain.setTint(s.ground);
+    terrain.setSun(s.sunDir);
     traffic.setLighting(s.night, s.sunDir);
     if (airport) airport.setLighting(s.night, s.ground);
   });
@@ -199,7 +211,7 @@ async function boot() {
     else if (name === 'enlarge') traffic.opts.enlarge = on;
     else if (name === 'buildings') { state.buildings = on; if (airport) { airport.buildings.visible = on; airport.towerMesh.visible = on && rig.mode !== 'tower'; } }
     else if (name === 'overlay') { state.overlay = on; if (airport) airport.overlay.visible = on; }
-    else if (name === 'clouds') { state.clouds = on; sky.clouds.visible = on; }
+    else if (name === 'clouds') { state.clouds = on; sky.cloudsOn = on; sky.clouds.visible = on; }
     else if (name === 'audio') audio.show(on);
   }
   for (const [name, b] of Object.entries(toggles)) {
@@ -296,6 +308,10 @@ async function boot() {
     traffic.update(dt, camera);
     rig.update(dt);
     terrain.update(camera);
+    const out = camera.position.length();
+    traffic.group.visible = out < 450000;
+    pin.visible = out > 450000;
+    if (airport) { airport.group.visible = out < 450000; airport.lights.visible = out < 140000; }
     sky.update(dt, camera);
     renderer.render(scene, camera);
     labelRenderer.render(scene, camera);

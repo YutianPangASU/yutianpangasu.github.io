@@ -30,6 +30,16 @@ function shadowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function boxShadowTexture() {       // ground vehicles: a plain soft-edged footprint
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.filter = 'blur(3px)';
+  g.fillStyle = '#000';
+  g.fillRect(8, 6, 48, 52);
+  return new THREE.CanvasTexture(c);
+}
+
 export class Traffic {
   constructor({ scene, proj, terrain, icao, fieldElev, geoid, backend }) {
     this.scene = scene;
@@ -63,6 +73,7 @@ export class Traffic {
     this.routeBusy = 0;
     this.shadowGeom = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.shadowTex = shadowTexture();
+    this.shadowBoxTex = boxShadowTexture();
     this.navMat = new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, map: glow(), vertexColors: true,
       transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     this.strobeMat = this.navMat.clone();
@@ -304,7 +315,7 @@ export class Traffic {
     trail.renderOrder = 3;
 
     const shadow = new THREE.Mesh(this.shadowGeom, new THREE.MeshBasicMaterial({
-      map: this.shadowTex, transparent: false, blending: THREE.CustomBlending, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+      map: built.model.vehicle ? this.shadowBoxTex : this.shadowTex, transparent: false, blending: THREE.CustomBlending, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
     shadow.renderOrder = 1.5;
 
     const m = built.model;
@@ -317,7 +328,7 @@ export class Traffic {
     const sGeom = new THREE.BufferGeometry();
     const sp = [], sc = [];
     for (const l of (m.strobes || [])) { sp.push(l[0], l[1], l[2]); sc.push(1, 1, 1); }
-    if (m.beacon) { sp.push(m.beacon[0], m.beacon[1], m.beacon[2]); sc.push(1, 0.15, 0.1); }
+    if (m.beacon) { sp.push(m.beacon[0], m.beacon[1], m.beacon[2]); sc.push(...(m.beaconColor || [1, 0.15, 0.1])); }
     sGeom.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     sGeom.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
     const strobe = new THREE.Points(sGeom, this.strobeMat);
@@ -440,7 +451,8 @@ export class Traffic {
       ac.obj.visible = !(this.hideHex === ac.hex);
       if (ac.gear) ac.gear.visible = ac.agl < 500 && !ac.hifi;                       // [hifi]
       if (ac.hifi) for (const g of ac.hifi.userData.gear) g.visible = ac.agl < 500;  // [hifi]
-      ac.nav.visible = ac.strobe.visible = lightsOn || airborne;
+      ac.nav.visible = lightsOn || airborne;
+      ac.strobe.visible = lightsOn || airborne || !!ac.model.vehicle;   // a vehicle's amber beacon runs all day
 
       // Shadow on the ground, pushed away from the sun.
       const sd = this.sunDir;
@@ -476,7 +488,8 @@ export class Traffic {
       const parked = ac.gnd && e.gs < 1.5;
       let show = o.labels !== 'off' || sel;
       if (show && !sel) {
-        if (parked && d > 2500) show = false;
+        if (ac.model.vehicle && d > 700) show = false;      // dozens of vehicles: name them only up close
+        else if (parked && d > 2500) show = false;
         else if (o.labels === 'near' && ac.distNm > 45) show = false;
         else if (d > 160000) show = false;
       }
@@ -557,7 +570,7 @@ export class Traffic {
 
   paintLabel(ac) {
     const i = ac.info;
-    const name = i.flight || i.r || (ac.hex[0] === '~' ? 'No ID' : ac.hex.toUpperCase());
+    const name = i.flight || i.r || (ac.hex[0] === '~' ? (ac.model.vehicle ? 'Vehicle' : 'No ID') : ac.hex.toUpperCase());
     let alt;
     if (ac.gnd) alt = 'GND';
     else {

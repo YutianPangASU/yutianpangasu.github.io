@@ -253,3 +253,9 @@ dialog button:hover { border-color: var(--brass); color: var(--brass); }
   * { transition: none !important; }
   #loading .box::after { animation: none; }
 }
+
+/* Airport pin, shown once the view has pulled back to the globe */
+.ap-pin { display: flex; align-items: center; gap: 9px; margin-left: -4px; pointer-events: none;
+  font: 500 11px/1 var(--mono); letter-spacing: .16em; color: var(--text); text-shadow: 0 1px 8px rgba(0, 0, 0, .9); }
+.ap-pin i { width: 8px; height: 8px; border-radius: 50%; background: var(--brass);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, .12), 0 0 14px 2px var(--brass); }

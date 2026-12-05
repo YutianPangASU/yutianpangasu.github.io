@@ -53,7 +53,7 @@ The files in this folder are conversions of aircraft made by the [FlightGear](ht
 - Authors, as credited upstream: Skyop and Gary Neely (adapted from Gary Neely's MD-81 with his permission).
 - Licence: GPL-2.0-or-later. Upstream README: "licensed under the GNU GPL2"; it also asks anyone adapting the model to ask Gary Neely for permission. Copy in `licenses/b717/`.
 - Converted files:
-  - `b712.bin` Boeing 717-200, for ICAO types B712; liveries: DAL (from naviat-dev) (textures in `b717/`)
+  - `b712.bin` Boeing 717-200, for ICAO types B712; liveries: neutral default, DAL (from naviat-dev) (textures in `b717/`)
 
 ### Boeing 737-800YV
 
@@ -62,7 +62,7 @@ The files in this folder are conversions of aircraft made by the [FlightGear](ht
 - Authors, as credited upstream: YV3399 and contributors. Upstream THANKS credits D-ECHO, Omega13a (most of the liveries), ACJZA, David Culp, Syd Adams, Innis Cunningham (3D), Michael Soitanen, KJ7NLL, pakistan-1, Kaito, CaptB, Diego Kzañaz, Fil0s0v, japanair772 and others.
 - Licence: GPL-2.0-or-later. Upstream LICENSE is the GNU GPL version 2. Copy in `licenses/b738/`.
 - Converted files:
-  - `b738.bin` Boeing 737-800, for ICAO types B738, B737, B739, B38M, B39M; liveries: neutral default, AAL, ACA, AFR, ASA, BAW, DAL, DLH, KLM, SWA, UAL (textures in `b738/`)
+  - `b738.bin` Boeing 737-800, for ICAO types B738, B737, B739, B38M, B39M; liveries: neutral default, AAL, ACA, AFR, AMX, ASA, BAW, CMP, DAL, DLH, KLM, SCX, SWA, UAL, WJA (textures in `b738/`)
 
 ### Boeing 757-200
 
@@ -80,7 +80,7 @@ The files in this folder are conversions of aircraft made by the [FlightGear](ht
 - Authors, as credited upstream: Liam Gathercole and Isaias V. Prestes (model, animations), Juuso Tapaninen (cockpit), John Williams (FDM, systems); see upstream Thanks.txt for livery and other credits.
 - Licence: GPL-3.0. Upstream LICENCE is the GNU GPL version 3, so these files are under version 3. Copy in `licenses/b767/`.
 - Converted files:
-  - `b763.bin` Boeing 767-300, for ICAO types B763, B764; liveries: ACA, AFR, ANZ, BAW, DAL, FDX (from naviat-dev), ICE (from naviat-dev), JAL, KLM, UAL (from naviat-dev), UPS (from naviat-dev) (textures in `b767/`)
+  - `b763.bin` Boeing 767-300, for ICAO types B763, B764; liveries: neutral default, ACA, AFR, ANZ, BAW, DAL, FDX (from naviat-dev), ICE (from naviat-dev), JAL, KLM, UAL (from naviat-dev), UPS (from naviat-dev) (textures in `b767/`)
 
 ### Boeing 777 (777-VMD)
 
@@ -89,8 +89,9 @@ The files in this folder are conversions of aircraft made by the [FlightGear](ht
 - Authors, as credited upstream: Franck VMD (3D models, UV mapping, liveries), building on the earlier FlightGear 777 by Syd Adams, Justin Smithies, Karla, Wojciech Kaczmarski, Leszek Tejwan, Joshua Davidson and Jonathan Redpath.
 - Licence: GPL-2.0-or-later. Upstream LICENSE is the GNU GPL version 2. Copy in `licenses/b777/`.
 - Converted files:
-  - `b77w.bin` Boeing 777-300ER, for ICAO types B77W; liveries: neutral default, AAL, AFR, BAW, CPA, KLM, QTR, UAE (textures in `b777/`)
+  - `b77w.bin` Boeing 777-300ER, for ICAO types B77W; liveries: neutral default, AAL, AFR, AIC, BAW, CPA, ETD, ETH, KLM, QTR, TAM, THY, UAE (textures in `b777/`)
   - `b772.bin` Boeing 777-200ER, for ICAO types B772, B77L; liveries: neutral default, AAL, AFR, BAW, KLM, UAE (textures in `b777/`)
+  - `b77f.bin` Boeing 777F, for ICAO types B77F, B77L; liveries: neutral default, FDX (textures in `b777/`)
 
 ### Boeing 787-9
 
@@ -100,6 +101,17 @@ The files in this folder are conversions of aircraft made by the [FlightGear](ht
 - Licence: GPL-2.0-or-later. Upstream LICENSE and COPYING are the GNU GPL version 2. Copy in `licenses/b787/`.
 - Converted files:
   - `b789.bin` Boeing 787-9, for ICAO types B789, B788, B78X; liveries: neutral default, ACA, ANZ, BAW, DAL, JAL, KLM, QFA, UAL (textures in `b787/`)
+
+### Boeing 787 family
+
+- Repository: <https://github.com/IskenderWang/787-family>
+- Commit: `02626b5b659d89b9399943ee167bbb0b46f0c871`
+- Authors, as credited upstream: IskenderWang, Marsdolphin, Pilot2938, Nicolás Castellán, Naviat and the 787-8 authors listed in upstream Authors.md.
+- Licence: GPL-2.0-or-later. Upstream LICENSE is the GNU GPL version 2. Copy in `licenses/b787f/`.
+- Converted files:
+  - `b789x.bin` Boeing 787-9 (GEnx), for ICAO types B789; liveries: neutral default, DLH, KLM, THY, UAL (from naviat-dev) (textures in `b787f/`)
+  - `b788x.bin` Boeing 787-8 (GEnx), for ICAO types B788, B789; liveries: neutral default, AAL, ACA, UAL (from naviat-dev) (textures in `b787f/`)
+  - `b78xx.bin` Boeing 787-10 (GEnx), for ICAO types B78X; liveries: neutral default, ETD, EVA, KLM, UAL (from naviat-dev) (textures in `b787f/`)
 
 ### Bombardier CRJ700 family
 
@@ -146,6 +158,9 @@ The files in this folder are conversions of aircraft made by the [FlightGear](ht
   - Boeing 717-200 (`b712.bin`): DAL
   - Boeing 767-300 (`b763.bin`): FDX, ICE, UAL, UPS
   - Airbus A350-900 (`a359.bin`): AFR, CAL, CPA, DAL, ETH, FIN, JAL, QTR, SIA, THY
+  - Boeing 787-9 (GEnx) (`b789x.bin`): UAL
+  - Boeing 787-8 (GEnx) (`b788x.bin`): UAL
+  - Boeing 787-10 (GEnx) (`b78xx.bin`): UAL
 
 ### FG-liveries by Pilot2938 (liveries only)
 
