@@ -122,7 +122,12 @@ export function liveryFor(info) {
 const VEHICLE_MIX = [['baggage', 34], ['cargo', 14], ['pickup', 24], ['pushback', 16], ['fuel', 12]];
 
 function vehicleKind(info) {
-  if (info.category === 'C1') return 'fire';
+  // A name sometimes says what it is: UAST15 is a United tug, OPS36 an operations truck.
+  const name = (info.flight || '').trim().toUpperCase();
+  if (/FIRE|ARFF|RESCUE/.test(name)) return 'fire';
+  if (/^[A-Z]{3,5}T\d{1,3}$/.test(name) || /^TUG/.test(name)) return 'pushback';
+  if (/^(OPS|CAR|TRK|TRUCK|ELEC|MX|R\d)/.test(name)) return 'pickup';
+  if (info.category === 'C1' && !info.t) return 'fire';
   let n = hash(String(info.hex || info.flight || '')) % 100;
   for (const [kind, share] of VEHICLE_MIX) { if (n < share) return kind; n -= share; }
   return 'pickup';
