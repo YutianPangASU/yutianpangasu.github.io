@@ -271,3 +271,17 @@ button.ap-pin.other { pointer-events: auto; cursor: pointer; background: none; b
 /* In the cockpit the side panels step aside so the windows and instruments are clear */
 #traffic, #weather, #detail { transition: opacity .25s; }
 body.in-cockpit #traffic, body.in-cockpit #weather, body.in-cockpit #detail { opacity: 0; pointer-events: none; }
+button.ap-pin.here { pointer-events: auto; cursor: pointer; background: none; border: 0; padding: 7px 10px 7px 0; }
+
+/* Compass: the dial turns so that N always points to north on the screen */
+#compass { position: fixed; right: 22px; bottom: 86px; width: 78px; height: 78px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; z-index: 6;
+  background: var(--glass); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+#compass svg { display: block; width: 100%; height: 100%; }
+#compass .ring { fill: none; stroke: var(--line); stroke-width: 1; }
+#compass .ticks path { stroke: var(--soft); stroke-width: 1.4; fill: none; }
+#compass .ticks .minor { stroke-width: .8; opacity: .7; }
+#compass .north { fill: var(--brass); }
+#compass text { font: 500 11px/1 var(--mono); fill: var(--soft); text-anchor: middle; letter-spacing: 0; }
+#compass text.n { fill: var(--text); font-weight: 600; font-size: 13px; }
+#compass:hover .ring { stroke: var(--brass); }
+@media (max-width: 720px) { #compass { right: 12px; bottom: 132px; width: 62px; height: 62px; } }

@@ -204,7 +204,15 @@ export class Traffic {
     let hdg = trk;
     if (gnd) {
       // Where the nose points, which on the ground is not always where the aircraft is going.
-      if (a.true_heading != null && a.src !== 'swim-surface') hdg = a.true_heading * DEG;   // reported by the aircraft
+      // The aircraft's own heading report is used only while it agrees with the way the aircraft
+      // is actually going, forwards or (on pushback) backwards. A report can be many seconds
+      // older than the radar position it travels with, and an aircraft never slides sideways.
+      let own = a.true_heading != null && a.src !== 'swim-surface' ? a.true_heading * DEG : null;
+      if (own != null && gs > 2) {
+        const off = Math.abs(angleDiff(own, trk));
+        if (off > 0.7 && off < Math.PI - 0.7) own = null;
+      }
+      if (own != null) hdg = own;
       else if (!prev) hdg = gs < 0.8 ? this.parkedHeading(x, z, trk) : trk;
       else if (gs < 0.8) hdg = prev.hdg;                 // parked or stopped: the nose stays put
       else {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from '../lib/CSS2DRenderer.js';
 import { Cockpit } from './cockpit.js';
-import { Projection, EARTH_R } from './geo.js';
+import { buildRoads } from './roads.js';
+import { Projection, EARTH_R, DEG } from './geo.js';
 import { Terrain } from './terrain.js';
 import { buildAirport } from './airport.js';
 import { Traffic } from './traffic.js';
@@ -22,6 +23,7 @@ const PRESETS = [
   ['KEWR', 'Newark', 40.6925, -74.1687], ['KLGA', 'LaGuardia', 40.7772, -73.8726],
   ['KIAH', 'Houston Intercontinental', 29.9844, -95.3414], ['KDCA', 'Washington National', 38.8521, -77.0377],
   ['KSAN', 'San Diego', 32.7336, -117.1897], ['PHNL', 'Honolulu', 21.3187, -157.9225],
+  ['KOKC', 'Oklahoma City', 35.3931, -97.6007],
 ];
 
 const $ = id => document.getElementById(id);
@@ -133,10 +135,14 @@ async function boot() {
   const cockpit = new Cockpit();
 
   // From far enough out the airfield is a speck: a pin marks where it is on the globe.
-  const pinEl = document.createElement('div');
-  pinEl.className = 'ap-pin';
+  const pinEl = document.createElement('button');
+  pinEl.type = 'button';
+  pinEl.className = 'ap-pin here';
   pinEl.innerHTML = '<i></i><b></b>';
   pinEl.lastChild.textContent = icao;
+  pinEl.title = 'Back to this airport';
+  pinEl.addEventListener('pointerdown', e => e.stopPropagation());
+  pinEl.addEventListener('click', () => rig.home());
   const pin = new CSS2DObject(pinEl);
   pin.center.set(0, 0.5);
   pin.position.set(0, meta.elev, 0);
@@ -162,7 +168,7 @@ async function boot() {
     scene.add(o);
     return o;
   });
-  viewDistance = () => camera.position.length();
+  viewDistance = () => rig.altitude();
 
   // Arriving from another airport's globe view: start at that height, descend once loaded.
   const arrive = +sessionStorage.getItem('tarmac.arrive') || 0;
@@ -179,11 +185,22 @@ async function boot() {
     terrain.setSun(s.sunDir);
     traffic.setLighting(s.night, s.sunDir);
     if (airport) airport.setLighting(s.night, s.ground);
+    if (airport && airport.roads) for (const m of airport.roads.children) m.material.color.copy(s.ground);
   });
 
   // Buildings and airfield detail arrive after the first frame; the first request for an airport can take a minute.
   let osmNote = 'Loading buildings from OpenStreetMap…';
   $('tiles-status').textContent = osmNote;
+  // Streets and highways around the airfield, drawn from map data. Optional: without them the
+  // aerial photograph is all there is, as before.
+  async function loadRoads() {
+    let data = null;
+    try { data = await backend.roads(icao); } catch { return; }
+    if (!data || !data.roads || !airport) return;
+    airport.roads = buildRoads(data, terrain);
+    for (const m of airport.roads.children) m.material.color.copy(sky.ground);
+    airport.group.add(airport.roads);
+  }
   async function loadOsm(attempt) {
     let osm;
     try { osm = await backend.osm(icao); } catch {
@@ -200,6 +217,7 @@ async function boot() {
     airport.overlay.visible = state.overlay;
     airport.setLighting(sky.night, sky.ground);
     scene.add(airport.group);
+    loadRoads();
     rig.setTower(airport.tower);
     traffic.stands = (osm.stands || []).concat(osm.gates || []);
     traffic.gates = osm.gates || [];
@@ -349,6 +367,15 @@ async function boot() {
   $('loading').classList.add('done');
   if (arrive > 250000) setTimeout(() => rig.home(), 900);
 
+  const POLE = new THREE.Vector3(0, Math.sin(meta.lat * DEG), -Math.cos(meta.lat * DEG));   // the Earth's axis in scene coordinates
+  const cUp = new THREE.Vector3(), cNorth = new THREE.Vector3(), cEast = new THREE.Vector3(), cV = new THREE.Vector3();
+  const cX = new THREE.Vector3(), cY = new THREE.Vector3(), cZ = new THREE.Vector3();
+  const dial = $('compass-dial');
+  let shownBearing = 999;
+  $('compass').addEventListener('click', () => rig.faceNorth(POLE));
+  // Name tags sit above the canvas; scrolling over one must still zoom the view.
+  $('labels').addEventListener('wheel', e => { e.preventDefault(); canvas.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
+
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -358,15 +385,23 @@ async function boot() {
     terrain.update(camera);
     const out = camera.position.length();
     traffic.group.visible = out < 450000;
-    pin.visible = out > 450000;
     const globe = terrain.globeK >= 1;
     toCam.copy(camera.position).sub(globeCentre);
+    pin.visible = out > 450000 && toPin.copy(pin.position).sub(globeCentre).dot(toCam) > EARTH_R * EARTH_R * 1.002;
     for (const o of otherPins) {
       // shown on the globe only, and not through it from the far side
       o.visible = globe && toPin.copy(o.position).sub(globeCentre).dot(toCam) > EARTH_R * EARTH_R * 1.002;
     }
-    if (airport) { airport.group.visible = out < 450000; airport.lights.visible = out < 140000; }
+    if (airport) { airport.group.visible = out < 450000; airport.lights.visible = out < 140000; if (airport.roads) airport.roads.visible = out < 45000; }
     sky.update(dt, camera);
+    // Compass: where north lies on the screen, here or over any other part of the globe.
+    cUp.copy(camera.position).sub(globeCentre).normalize();
+    cNorth.copy(POLE).addScaledVector(cUp, -POLE.dot(cUp)).normalize();
+    cEast.crossVectors(cNorth, cUp);
+    camera.matrixWorld.extractBasis(cX, cY, cZ);
+    cV.copy(cZ).negate().add(cY);                       // forward, or screen-up when looking straight down
+    const bearing = Math.atan2(cV.dot(cEast), cV.dot(cNorth)) / DEG;
+    if (Math.abs(bearing - shownBearing) > 0.2) { shownBearing = bearing; dial.setAttribute('transform', `rotate(${(-bearing).toFixed(1)})`); }
     renderer.render(scene, camera);
     if (rig.mode === 'cockpit' && traffic.selectedAc) {
       // the flight deck goes on top, with a depth buffer of its own

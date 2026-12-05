@@ -74,6 +74,16 @@
   </div>
 </nav>
 
+<button id="compass" title="Compass. Click to turn the view north-up" aria-label="Compass; click to face north">
+  <svg viewBox="-50 -50 100 100" aria-hidden="true">
+    <circle r="46" class="ring"/>
+    <g id="compass-dial">
+      <g class="ticks"><path d="M0-46V-40M0 46V40M46 0H40M-46 0H-40"/><path class="minor" d="M23-39.8 20.5-35.5M39.8-23 35.5-20.5M39.8 23 35.5 20.5M23 39.8 20.5 35.5M-23 39.8-20.5 35.5M-39.8 23-35.5 20.5M-39.8-23-35.5-20.5M-23-39.8-20.5-35.5"/></g>
+      <path class="north" d="M0-37 6-22H-6Z"/>
+      <text class="n" y="-6">N</text><text x="24" y="5">E</text><text y="30">S</text><text x="-24" y="5">W</text>
+    </g>
+  </svg>
+</button>
 <div id="tiles-status" role="status"></div>
 
 <div id="loading"><div class="box"><div class="mark big" aria-hidden="true"></div><p id="loading-text">Starting…</p></div></div>

@@ -104,13 +104,14 @@ export class Sky {
 
     this.uniforms = {
       zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunColor: { value: new THREE.Color() },
-      sunDir: { value: this.sunDir }, starAmount: { value: 0 }, sunAmount: { value: 1 }, space: { value: 0 },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) }, starAmount: { value: 0 }, sunAmount: { value: 1 }, space: { value: 0 },
     };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: skyVert, fragmentShader: skyFrag,
       side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
     }));
     this.dome.renderOrder = -100;
+    this.localUp = new THREE.Vector3(0, 1, 0); this.yAxis = new THREE.Vector3(0, 1, 0); this.domeInv = new THREE.Quaternion();
     this.dome.frustumCulled = false;
     scene.add(this.dome);
 
@@ -207,12 +208,16 @@ export class Sky {
     // Haze is a shallow layer: the higher the camera, the less of it there is to look through.
     // Far enough up the sky turns to space.
     const p = camera.position;
-    const up = Math.max(p.y - this.fieldElev, 1), layer = 4000;
-    this.scene.fog.density = (this.fogBase || 1.1e-5) * layer * (1 - Math.exp(-up / layer)) / up;
     const alt = Math.hypot(p.x, p.y + EARTH_R, p.z) - EARTH_R;
+    const up = Math.max(alt - this.fieldElev, 1), layer = 4000;
+    this.scene.fog.density = (this.fogBase || 1.1e-5) * layer * (1 - Math.exp(-up / layer)) / up;
+    // Over another part of the globe "up" points elsewhere: the sky turns with it.
+    this.localUp.set(p.x, p.y + EARTH_R, p.z).normalize();
+    this.dome.quaternion.setFromUnitVectors(this.yAxis, this.localUp);
+    this.uniforms.sunDir.value.copy(this.sunDir).applyQuaternion(this.domeInv.copy(this.dome.quaternion).invert());
     const space = clamp((alt - 40000) / 260000, 0, 1);
     this.uniforms.space.value = space * space * (3 - 2 * space);
-    this.clouds.visible = alt < 150000 && this.cloudsOn !== false;
+    this.clouds.visible = alt < 150000 && p.length() < 250000 && this.cloudsOn !== false;
     this.dome.scale.setScalar(camera.far * 0.5);
     this.sun.position.copy(camera.position).addScaledVector(this.sunDir.y > 0.02 ? this.sunDir : new THREE.Vector3(0, 1, 0), 1000);
     this.sun.target.position.copy(camera.position);

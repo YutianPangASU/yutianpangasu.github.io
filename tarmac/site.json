@@ -12,7 +12,8 @@
   "KSEA",
   "KBOS",
   "KPHX",
-  "KLAS"
+  "KLAS",
+  "KOKC"
  ],
  "relay": "https://tarmac-api.yutianpang.com/api",
  "recordings": [
@@ -40,12 +41,28 @@
   "KPHX",
   "KLAS"
  ],
+ "roads": [
+  "KAUS",
+  "KSFO",
+  "KLAX",
+  "KJFK",
+  "KORD",
+  "KATL",
+  "KDFW",
+  "KDEN",
+  "KSEA",
+  "KBOS",
+  "KPHX",
+  "KLAS",
+  "KOKC"
+ ],
  "audio": {},
  "swim": [
   "KDFW",
   "KSFO",
   "KLAX",
-  "KATL"
+  "KATL",
+  "KJFK"
  ],
  "home": {
   "label": "Yutian Pang",
