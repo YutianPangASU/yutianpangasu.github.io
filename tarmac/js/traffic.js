@@ -130,9 +130,31 @@ export class Traffic {
     Object.assign(ac.info, a);
     if (prev && a.tp <= prev.t + 80) return;
 
-    const x = this.proj.x(a.lon), z = this.proj.z(a.lat);
-    const g = this.terrain.heightAt(x, z);
+    let x = this.proj.x(a.lon), z = this.proj.z(a.lat);
     const gnd = a.alt_baro === 'ground';
+    const gs = (a.gs || 0) * KT;
+    let trk = a.track != null ? a.track * DEG : a.true_heading != null ? a.true_heading * DEG : prev ? prev.trk : 0;
+    if (gnd && gs < 1 && prev) trk = prev.trk;
+
+    // Smooth the reported position. Speed and track are measured far more precisely than position
+    // (which jitters by a few metres, more for radar and multilateration), so each report is first
+    // predicted from the last one and the reported velocity, then pulled only part of the way
+    // toward what was measured. A report far from the prediction is a glitch unless it repeats.
+    const dtIn = prev ? (a.tp - prev.t) / 1000 : 0;
+    if (prev && dtIn > 0 && dtIn < 12) {
+      const vxN = gs * Math.sin(trk), vzN = -gs * Math.cos(trk);
+      const px = prev.x + (prev.vx + vxN) / 2 * dtIn, pz = prev.z + (prev.vz + vzN) / 2 * dtIn;
+      const miss = Math.hypot(x - px, z - pz);
+      if (miss > 50 + 6 * dtIn * dtIn + 0.15 * gs * dtIn && (ac.rejects = (ac.rejects || 0) + 1) < 3) return;
+      ac.rejects = 0;
+      const src = a.src || '';
+      let trust = src.startsWith('swim-surface') ? 0.45 : src.startsWith('swim-radar') || /mlat|tisb|mode_s|other/.test(a.type || '') ? 0.35 : gnd ? 0.6 : 0.7;
+      if (gs < 0.5) trust = 0.1;                         // parked: hold still instead of wandering
+      const gain = 1 - Math.pow(1 - trust, Math.max(0.5, dtIn / 2));   // long gaps lean on the measurement
+      x = px + (x - px) * gain;
+      z = pz + (z - pz) * gain;
+    }
+    const g = this.terrain.heightAt(x, z);
     // Height above sea level. GPS height (corrected for the geoid) is preferred; pressure altitude
     // corrected with the METAR altimeter setting fills the gaps, shifted to agree with GPS.
     const baro = typeof a.alt_baro === 'number' ? (a.alt_baro + (this.qnh - 1013.25) * 27.3) * FT : null;
@@ -145,9 +167,6 @@ export class Traffic {
     } else if (baro != null) alt = baro + (ac.geomOff || 0);
     else if (typeof a.alt_geom === 'number') alt = a.alt_geom * FT;
     else alt = prev ? prev.alt : g;
-    const gs = (a.gs || 0) * KT;
-    let trk = a.track != null ? a.track * DEG : a.true_heading != null ? a.true_heading * DEG : prev ? prev.trk : 0;
-    if (gnd && gs < 1 && prev) trk = prev.trk;
     let hdg = trk;
     if (gnd) {
       // Where the nose points, which on the ground is not always where the aircraft is going.
@@ -164,6 +183,11 @@ export class Traffic {
       if (gs >= 0.8) ac.moved = true;
     }
     const rate = a.baro_rate != null ? a.baro_rate : a.geom_rate != null ? a.geom_rate : 0;
+    // Altitude arrives in 25 ft steps (pressure) or with GPS noise; smooth it the same way.
+    if (prev && !gnd && !prev.gnd && dtIn > 0 && dtIn < 12) {
+      const predicted = prev.alt + (prev.vs + rate * FT / 60) / 2 * dtIn;
+      if (Math.abs(alt - predicted) < 150) alt = predicted + (alt - predicted) * 0.55;
+    }
     const s = { t: a.tp, x, z, alt, g, gnd, gs, trk, hdg, vs: gnd ? 0 : rate * FT / 60,
       vx: gs * Math.sin(trk), vz: -gs * Math.cos(trk) };
 
