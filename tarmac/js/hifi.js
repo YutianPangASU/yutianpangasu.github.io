@@ -66,7 +66,9 @@ export function hifiFor(info) {
   // House paint takes the colour of the airline whose brand the aircraft flies under, when that is known.
   const house = livery === 'default' ? liveryFor(brand && FEEDERS.has(code) ? { flight: `${brand}0`, hex: info.hex } : info) : null;
   const tint = house && house.name && HOUSE_PAINT ? house.tail : null;
-  return { id, livery, tint, files: liveries[livery] || {}, key: `${id}|${livery}|${tint || ''}|${regOf(info)}` };
+  // ...and its name on the fuselage (the brand's, for a regional carrier flying in another's colours).
+  const title = tint ? (brand ? liveryFor({ flight: `${brand}0` }).name : house.name).toUpperCase() : null;
+  return { id, livery, tint, title, files: liveries[livery] || {}, key: `${id}|${livery}|${tint || ''}|${title || ''}|${regOf(info)}` };
 }
 
 // ---------------------------------------------------------------- registration decals
@@ -153,6 +155,130 @@ function addRegistration(group, head, livery, reg, fileOf) {
   }
 }
 
+// ---------------------------------------------------------------- airline name for house paint
+
+const TITLE_PX = 128, TITLE_FONT = 96;
+const titleMaterials = new Map();         // "UNITED|#1b3f8b" -> material
+
+function titleMaterial(text, tint) {
+  const c0 = new THREE.Color(tint);
+  // A light tail colour (yellow, pale blue) would not read on white paint: letter in dark slate instead.
+  const colour = 0.2126 * c0.r + 0.7152 * c0.g + 0.0722 * c0.b > 0.35 ? '#18202e' : tint;
+  const key = `${text}|${colour}`;
+  let m = titleMaterials.get(key);
+  if (m) return m;
+  const font = `bold ${TITLE_FONT}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  const c = document.createElement('canvas');
+  let g = c.getContext('2d');
+  g.font = font;
+  const gap = TITLE_FONT * 0.08;                                   // a little air between the letters
+  const widths = [...text].map(ch => g.measureText(ch).width);
+  c.width = Math.ceil(widths.reduce((a, b) => a + b + gap, 0)) + 16;
+  c.height = TITLE_PX;
+  g = c.getContext('2d');
+  g.font = font;
+  g.textBaseline = 'middle';
+  g.fillStyle = colour;
+  let x = 8;
+  [...text].forEach((ch, i) => { g.fillText(ch, x, TITLE_PX / 2 + 4); x += widths[i] + gap; });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  m = new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  m.userData.aspect = c.width / c.height;
+  titleMaterials.set(key, m);
+  return m;
+}
+
+// Where the name goes: on both sides of the forward fuselage, above the windows. Measured on the
+// mesh like the fin: { spots: [{ p, n }], cap } with cap the height of a capital letter in metres,
+// or null when the fuselage cannot be measured.
+function titleRegion(parts) {
+  let z0 = Infinity, z1 = -Infinity;
+  const painted = parts.filter(p => p.def.tex && p.def.tex.startsWith('livery:'));
+  for (const p of painted) {
+    const a = p.geom.attributes.position.array;
+    for (let i = 2; i < a.length; i += 3) { if (a[i] < z0) z0 = a[i]; if (a[i] > z1) z1 = a[i]; }
+  }
+  if (!(z1 > z0)) return null;
+  const zs = z0 + (z1 - z0) * TITLE_AT;
+  // The outline of the painted skin where a plane across the fuselage cuts it there. The skin of a
+  // straight fuselage has few points of its own, so the triangles are cut rather than points picked.
+  const cut = [];                                   // x0, y0, x1, y1 per piece of outline
+  for (const p of painted) {
+    const a = p.geom.attributes.position.array, ix = p.geom.index ? p.geom.index.array : null;
+    const n = ix ? ix.length : a.length / 3;
+    for (let t = 0; t < n; t += 3) {
+      const v = [0, 1, 2].map(k => (ix ? ix[t + k] : t + k) * 3);
+      const pts = [];
+      for (let k = 0; k < 3; k++) {
+        const i = v[k], j = v[(k + 1) % 3], da = a[i + 2] - zs, db = a[j + 2] - zs;
+        if ((da < 0) === (db < 0)) continue;
+        const f = da / (da - db);
+        pts.push(a[i] + (a[j] - a[i]) * f, a[i + 1] + (a[j + 1] - a[i + 1]) * f);
+      }
+      if (pts.length === 4) cut.push(pts[0], pts[1], pts[2], pts[3]);
+    }
+  }
+  let top = -Infinity;
+  for (let i = 0; i < cut.length; i += 2) if (Math.abs(cut[i]) < 0.6 && cut[i + 1] > top) top = cut[i + 1];
+  if (!(top > -Infinity)) return null;
+  // Its radius, from how wide the crown is one metre (less on a small jet) below the top.
+  let chord = 0;
+  const depth = 0.8;
+  for (let i = 0; i < cut.length; i += 4) {
+    const ya = cut[i + 1], yb = cut[i + 3], line = top - depth;
+    if (Math.max(ya, yb) < line) continue;
+    // widest point of this piece at or above the line
+    let xa = cut[i], xb = cut[i + 2];
+    if (ya < line) xa += (xb - xa) * (line - ya) / (yb - ya);
+    else if (yb < line) xb += (xa - xb) * (line - yb) / (ya - yb);
+    chord = Math.max(chord, Math.abs(xa), Math.abs(xb));
+  }
+  const radius = (chord * chord + depth * depth) / (2 * depth);
+  if (!(radius > 1.0 && radius < 3.8)) return null;
+  // The windows of a small jet sit higher on its side, so the name goes higher there.
+  const up = (TITLE_UP + (TITLE_UP_SMALL - TITLE_UP) * Math.min(1, Math.max(0, (3.0 - radius) / 1.5))) * Math.PI / 180;
+  const cy = top - radius, sin = Math.sin(up), cos = Math.cos(up);
+  const spots = [];
+  for (const side of [1, -1]) {
+    // Outward from the middle of the section at the chosen angle, to the outermost skin it meets.
+    const dx = cos * side, dy = sin;
+    let best = 0, nx = dx, ny = dy;
+    for (let i = 0; i < cut.length; i += 4) {
+      const ex = cut[i + 2] - cut[i], ey = cut[i + 3] - cut[i + 1];
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const px = cut[i], py = cut[i + 1] - cy;
+      const t = (px * ey - py * ex) / den, u = (px * dy - py * dx) / den;
+      if (u < 0 || u > 1 || t <= best || t > radius * 1.25) continue;
+      best = t;
+      const l = Math.hypot(ex, ey) || 1, flip = (ey * dx - ex * dy) < 0 ? -1 : 1;
+      nx = ey / l * flip; ny = -ex / l * flip;
+    }
+    if (best < radius * 0.6) { best = radius; nx = dx; ny = dy; }
+    spots.push({ p: [dx * best, cy + dy * best, zs], n: [nx, ny, 0] });
+  }
+  return { spots, cap: Math.min(1.25, Math.max(0.36, radius * 0.32)) };
+}
+const TITLE_AT = 0.24;                     // how far back from the nose, as a share of the length
+const TITLE_UP = 36, TITLE_UP_SMALL = 54;  // how far up the side, in degrees from level: wide fuselage, regional jet
+
+function addTitle(group, region, text, tint) {
+  const m = titleMaterial(text, tint);
+  const h = TITLE_PX * region.cap / (TITLE_FONT * 0.72);
+  for (const spot of region.spots) {
+    const mesh = new THREE.Mesh(regPlane, m);
+    mesh.scale.set(h * m.userData.aspect, h, 1);
+    const n = new THREE.Vector3(spot.n[0], spot.n[1], spot.n[2]);
+    const along = new THREE.Vector3(0, 1, 0).cross(n).normalize();
+    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, n.clone().cross(along), n));
+    mesh.position.set(spot.p[0], spot.p[1], spot.p[2]).addScaledVector(n, 0.04);
+    mesh.renderOrder = 3;
+    group.add(mesh);
+  }
+}
+
 const lin = new Float32Array(256);
 for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
 
@@ -197,7 +323,7 @@ function wantAirframe(id) {
     airframes.set(id, a);
     fetch(new URL(index.airframes[id].file, BASE))
       .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-      .then(buf => { Object.assign(a, parse(buf)); a.fin = finRegion(a.parts); a.state = 2; })
+      .then(buf => { Object.assign(a, parse(buf)); a.fin = finRegion(a.parts); a.title = titleRegion(a.parts); a.state = 2; })
       .catch(e => { a.state = 3; console.warn(`Tarmac: detailed model ${id} unavailable (${e.message}); using the simple shape`); });
   }
   return a;
@@ -309,6 +435,7 @@ export function hifiObject(info) {
   }
   const reg = regOf(info);
   if (reg) addRegistration(group, a.head, h.livery, reg, fileOf);
+  if (h.title && a.fin && a.title) addTitle(group, a.title, h.title, h.tint);
   group.userData = { key: h.key, head: a.head, gear };
   return group;
 }
