@@ -20,6 +20,14 @@ async function getGzJson(url) {
   return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
 }
 
+// Flight status is paid for by the query, so the backend may answer "not now" (429).
+async function flightJson(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  if (r.status === 429) return { limit: true };
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+}
+
 // An image tile as a bitmap; null means "nothing here", so the caller keeps the coarser picture.
 // Photo services answer with a blank placeholder of another type where they have no picture
 // (open water, mostly); `type` names the real thing so placeholders count as "nothing here".
@@ -56,6 +64,7 @@ function localBackend() {
     aircraft: icao => getJson(`/api/aircraft?icao=${icao}`),
     metar: icao => getJson(`/api/metar?icao=${icao}`),
     route: cs => getJson(`/api/route?callsign=${cs}`),
+    flight: (icao, cs) => flightJson(`/api/flight?icao=${icao}&callsign=${cs}`),
     demUrl: (z, x, y) => `/tiles/dem/${z}/${x}/${y}.png`,
     imagery: us => us
       ? { maxZ: 17, slow: z => z >= 17, load: (z, x, y) => tileBitmap(`/tiles/${z >= 17 ? 'naip' : 'usgs'}/${z}/${x}/${y}.jpg`) }
@@ -204,12 +213,13 @@ function hostedBackend(site) {
     // The live backend knows which airports it currently has FAA SWIM data and audio streams for;
     // the values built into the site are the fallback when it cannot be reached.
     config: async () => {
-      const cfg = { defaultAirport: site.defaultAirport || 'KAUS', audio: site.audio || {}, swim: site.swim || [] };
+      const cfg = { defaultAirport: site.defaultAirport || 'KAUS', audio: site.audio || {}, swim: site.swim || [], flightStatus: false };
       if (relay) {
         try {
           const live = await getJson(`${relay}/config`, { signal: AbortSignal.timeout(4000) });
           if (Array.isArray(live.swim)) cfg.swim = live.swim;
           if (live.audio && Object.keys(live.audio).length) cfg.audio = live.audio;
+          cfg.flightStatus = live.flightStatus === true;
         } catch { /* keep the built-in values */ }
       }
       return cfg;
@@ -241,6 +251,7 @@ function hostedBackend(site) {
       return { callsign: cs, airline: d.airline_code || '',
         airports: (d._airports || []).map(a => ({ icao: a.icao, iata: a.iata, name: a.name, city: a.location, lat: a.lat, lon: a.lon })) };
     },
+    flight: (icao, cs) => flightJson(`${relay}/flight?icao=${icao}&callsign=${cs}`),
     demUrl: (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`,
     imagery: us => us
       ? { maxZ: 17, slow: z => z >= 17,

@@ -99,6 +99,90 @@ export function renderList(traffic) {
   $('list').innerHTML = html || `<p class="empty">${empty}</p>`;
 }
 
+// ---------------------------------------------------------------- flight status
+//
+// Gate, schedule and delay for one flight, from FlightAware. Each answer costs the backend a paid
+// query, so nothing is asked until the viewer presses the button, and an answer is kept.
+
+const FS_OLD_MS = 10 * 60000;
+const fs = { on: false, ask: null, redraw: null, got: new Map() };   // got: callsign -> { state, d }
+
+export function initFlightStatus(on, ask, redraw) { fs.on = on; fs.ask = ask; fs.redraw = redraw; }
+
+export function requestFlight(cs) {
+  const had = fs.got.get(cs);
+  if (!fs.on || !cs || (had && had.state === 'wait')) return;
+  // An answer that is still fresh is shown again without asking twice.
+  if (had && had.state === 'ok' && had.hidden && Date.now() - had.d.asOf < FS_OLD_MS) { had.hidden = false; fs.redraw(); return; }
+  fs.got.set(cs, { state: 'wait' });
+  fs.redraw();
+  fs.ask(cs).then(d => {
+    fs.got.set(cs, d.limit ? { state: 'limit' } : d.found ? { state: 'ok', d } : { state: 'none' });
+  }).catch(() => {
+    fs.got.set(cs, { state: 'error' });
+  }).finally(() => fs.redraw());
+}
+
+export function hideFlight(cs) {
+  const had = fs.got.get(cs);
+  if (had && had.state === 'ok') { had.hidden = true; fs.redraw(); }
+}
+
+// Clock time at the airport: "14:05", or "Sat 14:05" when it is not today's.
+function clock(ms, tz) {
+  const opt = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  if (Math.abs(ms - Date.now()) > 18 * 3600e3) opt.weekday = 'short';
+  try { return new Intl.DateTimeFormat('en-US', { ...opt, timeZone: tz || 'UTC' }).format(ms); }
+  catch { return new Intl.DateTimeFormat('en-US', { ...opt, timeZone: 'UTC' }).format(ms); }
+}
+
+// "14:05" for what happened, "est. 14:05" or "sched. 14:05" for what has not.
+function timeCell(t, tz) {
+  const shown = t.a ?? t.e ?? t.s;
+  if (shown == null) return null;
+  return (t.a != null ? '' : t.e != null ? 'est. ' : 'sched. ') + clock(shown, tz);
+}
+
+function lateText(sec) {
+  if (sec == null || Math.abs(sec) < 60) return null;
+  const m = Math.round(Math.abs(sec) / 60);
+  return `${m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`} ${sec > 0 ? 'late' : 'early'}`;
+}
+
+function flightBlock(ac) {
+  const cs = ac.info.flight;
+  if (!fs.on || !cs || ac.model.vehicle || !/^[A-Z0-9]{3,8}$/.test(cs)) return { html: '', sig: '' };
+  const f = fs.got.get(cs);
+  const ask = label => `<div class="actions fs-ask"><button data-act="status">${label}</button></div>`;
+  if (!f) return { html: ask('Flight status'), sig: 'ask' };
+  if (f.state === 'wait') return { html: '<p class="fs-msg">Asking FlightAware…</p>', sig: 'wait' };
+  if (f.state === 'limit') return { html: '<p class="fs-msg">Flight status has reached its limit for now. Try again later.</p>', sig: 'limit' };
+  if (f.state === 'none') return { html: '<p class="fs-msg">FlightAware has no status for this flight.</p>', sig: 'none' };
+  if (f.state === 'error') return { html: '<p class="fs-msg">Flight status could not be reached.</p>' + ask('Try again'), sig: 'error' };
+  if (f.hidden) return { html: ask('Flight status'), sig: 'hid' };
+  const d = f.d, o = d.origin, to = d.destination, t = d.times;
+  const end = (a, rows) => `<div><b>${esc(a.iata || a.icao || '')}</b><dl class="fs-grid">${rows.filter(r => r[1]).map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl></div>`;
+  const dep = lateText(d.depDelay), arr = lateText(d.arrDelay);
+  const late = [dep ? `${t.out.a != null || t.off.a != null ? 'Left' : 'Leaving'} ${dep}` : '',
+    arr ? `${t.in.a != null || t.on.a != null ? 'arrived' : 'arriving'} ${arr}` : ''].filter(Boolean).join(', ');
+  const filed = [d.filedAlt ? `FL${d.filedAlt}` : '', d.filedSpeed ? `${d.filedSpeed} kt` : '', d.distance ? `${num(d.distance)} mi` : ''].filter(Boolean).join(' · ');
+  const old = Date.now() - d.asOf > FS_OLD_MS;
+  const at = new Date(d.asOf), p = n => String(n).padStart(2, '0');
+  const html = `
+    <div class="fs">
+      <div class="fs-head"><b>${esc(d.status || (d.cancelled ? 'Cancelled' : 'Status unknown'))}</b>${d.progress != null && d.progress > 0 && d.progress < 100 ? `<span>${d.progress}% flown</span>` : ''}</div>
+      <div class="fs-ends">
+        ${end(o, [['Terminal', o.terminal], ['Gate', o.gate], ['Gate out', timeCell(t.out, o.tz)], ['Takeoff', timeCell(t.off, o.tz)]])}
+        ${end(to, [['Landing', timeCell(t.on, to.tz)], ['Gate in', timeCell(t.in, to.tz)], ['Terminal', to.terminal], ['Gate', to.gate], ['Bags', to.baggage]])}
+      </div>
+      ${late ? `<p class="fs-line">${esc(late[0].toUpperCase() + late.slice(1))}</p>` : ''}
+      ${filed ? `<p class="fs-line">Filed ${esc(filed)}</p>` : ''}
+      ${d.route ? `<code class="raw">${esc(d.route)}</code>` : ''}
+      <p class="fs-note"><span>FlightAware, ${p(at.getUTCHours())}:${p(at.getUTCMinutes())} UTC. Times are local to each airport.</span>${old ? '<button class="link" data-act="status">Update</button>' : ''}<button class="link" data-act="status-hide">Hide</button></p>
+    </div>`;
+  return { html, sig: `ok${d.asOf}${old}` };
+}
+
 // ---------------------------------------------------------------- selected aircraft
 
 const PHASE_WORD = { arrival: 'Arriving', departure: 'Departing', ground: 'On the ground', other: 'In flight' };
@@ -127,6 +211,7 @@ export function renderDetail(traffic, rig) {
     ['Source', `${i.src || 'n/a'}${(i.type || '').startsWith('mlat') ? ' (MLAT)' : ''}`],
     ['Last report', `${age.toFixed(0)} s ago`],
   ];
+  const status = flightBlock(ac);
   const body = `
     <div class="d-head">
       <div><h2>${esc(name)}</h2><p>${esc([op, type].filter(Boolean).join(' · '))}</p></div>
@@ -134,13 +219,14 @@ export function renderDetail(traffic, rig) {
     </div>
     <div class="phase" data-phase="${ac.phase}">${PHASE_WORD[ac.phase] || ''}</div>
     ${route}
+    ${status.html}
     <dl class="d-grid">${fields.map(f => `<dt>${f[0]}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>
     <div class="actions">
       <button data-act="follow" class="${rig.mode === 'follow' ? 'on' : ''}">Track</button>
       <button data-act="cockpit" class="${rig.mode === 'cockpit' ? 'on' : ''}">Cockpit</button>
       <button data-act="tower" class="${rig.mode === 'tower' && rig.look.tracking ? 'on' : ''}">Watch from tower</button>
     </div>`;
-  const sig = [ac.hex, name, op, type, ac.phase, rt ? rt.text : '', rig.mode, rig.look.tracking].join('|');
+  const sig = [ac.hex, name, op, type, ac.phase, rt ? rt.text : '', rig.mode, rig.look.tracking, status.sig].join('|');
   el.hidden = false;
   el.dataset.hex = ac.hex;
   if (el.dataset.sig === sig) {

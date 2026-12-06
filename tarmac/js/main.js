@@ -11,7 +11,7 @@ import { Sky } from './sky.js';
 import { CameraRig } from './camera.js';
 import { AtcAudio } from './audio.js';
 import { createBackend } from './backend.js';
-import { renderWeather, initList, renderList, renderDetail, renderClock, renderFeed } from './ui.js';
+import { renderWeather, initList, renderList, renderDetail, renderClock, renderFeed, initFlightStatus, requestFlight, hideFlight } from './ui.js';
 
 // Code, name, latitude, longitude. The position puts the airport's pin on the globe.
 const PRESETS = [
@@ -304,11 +304,17 @@ async function boot() {
     else if (ac && rig.mode === 'tower') { rig.look.tracking = true; }
   });
 
+  // Flight status is looked up only when asked for (each answer is a paid query on the backend).
+  initFlightStatus(!!cfg.flightStatus && !!backend.flight, cs => backend.flight(icao, cs), () => renderDetail(traffic, rig));
+  if (cfg.flightStatus) $('credit-flightaware').hidden = false;
+
   $('detail').addEventListener('click', e => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     const act = b.dataset.act;
     if (act === 'close') { traffic.select(null); return; }
+    if (act === 'status') { if (traffic.selectedAc) requestFlight(traffic.selectedAc.info.flight); return; }
+    if (act === 'status-hide') { if (traffic.selectedAc) hideFlight(traffic.selectedAc.info.flight); return; }
     if (act === 'tower') { rig.setMode('tower'); rig.look.tracking = true; } else rig.setMode(rig.mode === act ? 'orbit' : act);
   });
 

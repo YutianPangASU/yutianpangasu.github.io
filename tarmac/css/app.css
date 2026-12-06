@@ -134,6 +134,20 @@ button.x:hover { color: var(--text); border-color: var(--line-strong); }
 .route b { display: block; font-size: 17px; font-weight: 500; letter-spacing: 0.08em; }
 .route span { color: var(--soft); font-size: 13px; }
 .d-grid { margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--line); }
+.fs, .fs-msg { margin: 13px 0 0; padding-top: 13px; border-top: 1px solid var(--line); }
+.fs-msg, .fs-note, .fs-head span { color: var(--soft); font-size: 13px; }
+.fs-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.fs-head b { flex: 1; font-size: 15px; font-weight: 500; }
+.fs-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.fs-ends b { display: block; margin-bottom: 5px; font-size: 15px; font-weight: 500; letter-spacing: 0.08em; }
+.fs-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; margin: 0; }
+.fs-grid dt { color: var(--soft); font-size: 13px; }
+.fs-grid dd { margin: 0; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fs-line { margin: 9px 0 0; font-size: 13px; }
+.fs .raw { margin-top: 9px; padding-top: 9px; }
+.fs-note { margin: 9px 0 0; }
+.fs-ask { margin-top: 12px; }
+button.link { padding: 0; margin-left: 10px; border: 0; background: none; font: inherit; color: var(--brass); text-decoration: underline; text-underline-offset: 2px; }
 .actions { display: flex; gap: 8px; margin-top: 15px; }
 .actions button { flex: 1; padding: 8px 4px 7px; border: 1px solid var(--line); border-radius: 8px; background: none; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); transition: color 0.15s, border-color 0.15s, background 0.15s; }
 .actions button:hover { color: var(--text); border-color: var(--line-strong); }
