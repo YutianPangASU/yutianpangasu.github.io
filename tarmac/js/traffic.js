@@ -128,8 +128,12 @@ export class Traffic {
     const first = this.clockTarget == null || this.offsets.length === 1;
     this.clockTarget = Math.max(...this.offsets);
     if (first || Math.abs(this.clockTarget - this.clockOffset) > 20000) this.clockOffset = this.clockTarget;
-    this.reconcile(p.ac);
-    for (const a of p.ac) this.upsert(a, now);
+    // A target with nothing to call it (no address, callsign or registration, and not a vehicle) is
+    // left out. The live backend already drops these; this covers recordings.
+    const named = p.ac.filter(a => !(a.hex[0] === '~' && !(a.flight || '').trim() && !a.r
+      && !((a.category === 'C1' || a.category === 'C2') && !a.t)));
+    this.reconcile(named);
+    for (const a of named) this.upsert(a, now);
     for (const [hex, ac] of this.map) if (now - ac.heard > DROP_AFTER_MS) this.remove(hex);
     this.status = { sources: p.sources || [], count: this.map.size, ok: (p.sources || []).length > 0, detail: p.status, recorded: p.recorded || null };
     if (this.status.ok) this.lastOk = now;
