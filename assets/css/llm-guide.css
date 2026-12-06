@@ -1,5 +1,7 @@
 /* Styles for the learning-route guide (blog post). Generated: every selector is scoped under #guide so the site theme and the guide cannot override each other. */
 #guide{--paper:#ffffff; --panel:#ffffff; --sunk:#f1f3f4; --ink:#2f3538; --ink-2:#51595e; --ink-3:#687075; --line:#d3d9dc; --contour:#e2e7e9; --accent:#2f7f93; --accent-ink:#FFFFFF; --accent-soft:#dcecf0; --boss:#B32436; --boss-soft:#F7E0E3; --loot:#875F00; --loot-soft:#F4E9C9; --good:#2A7A4A; --good-soft:#D9EEDF; --r1:#F3EAD9; --r2:#E1E8F4; --r3:#DFEBDC; --r4:#EFE3EE; --r5:#E6EAE5; --r6:#ECE8E0; --k-sft:#2F7A55; --k-pref:#A9681F; --k-rl:#2747B8; --k-dist:#8A3A8F; --k-out:#5E6863; --font-display:-apple-system,".SFNSText-Regular","San Francisco","Roboto","Segoe UI","Helvetica Neue","Lucida Grande",Arial,sans-serif; --font-body:-apple-system,".SFNSText-Regular","San Francisco","Roboto","Segoe UI","Helvetica Neue","Lucida Grande",Arial,sans-serif; --font-mono:Monaco,Consolas,"Lucida Console",ui-monospace,monospace; --font-game:Monaco,Consolas,"Lucida Console",ui-monospace,monospace; display:block;color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.65; max-width:1080px;margin:0 auto;padding:22px 16px 72px;}
+/* Chinese twin: the site's Chinese stack (Latin faces first, then SimSun, see _sass/layout/_i18n.scss), also behind the monospace faces. */
+html[data-lang="zh"] #guide{--font-display:-apple-system,".SFNSText-Regular","San Francisco","Roboto","Segoe UI","Helvetica Neue","Lucida Grande",Arial,SimSun,"宋体",NSimSun,"Songti SC",STSong,"Noto Serif CJK SC","Source Han Serif SC",serif; --font-body:-apple-system,".SFNSText-Regular","San Francisco","Roboto","Segoe UI","Helvetica Neue","Lucida Grande",Arial,SimSun,"宋体",NSimSun,"Songti SC",STSong,"Noto Serif CJK SC","Source Han Serif SC",serif; --font-mono:Monaco,Consolas,"Lucida Console",ui-monospace,SimSun,"宋体",NSimSun,"Songti SC",STSong,"Noto Serif CJK SC","Source Han Serif SC",monospace; --font-game:Monaco,Consolas,"Lucida Console",ui-monospace,SimSun,"宋体",NSimSun,"Songti SC",STSong,"Noto Serif CJK SC","Source Han Serif SC",monospace;}
 #guide, #guide *{box-sizing:border-box}
 #guide h1,#guide h2,#guide h3,#guide h4,#guide h5{margin:0;line-height:1.25;font-weight:700;font-family:var(--font-display)}
 #guide p{margin:0}
@@ -413,6 +415,13 @@
 #guide .hitarea{fill:transparent}
 #guide .fanl{fill:none;stroke:var(--accent);stroke-width:1.2;opacity:.55}
 #guide .fanl.in{stroke:var(--boss);opacity:.7}
+/* Chinese twin only (assets/js/llm-guide-zh.js): the W5 aviation scene, a storm cell, a runway and aircraft. */
+#guide .storm1{fill:var(--k-sft);opacity:.35}
+#guide .storm2{fill:var(--loot);opacity:.45}
+#guide .storm3{fill:var(--boss);opacity:.55}
+#guide .rwy{fill:var(--ink)}
+#guide .acft{fill:var(--ink-2);cursor:pointer}
+#guide .acft.sel{fill:var(--accent)}
 #guide .pathl{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
 #guide .tokrow{display:flex;flex-wrap:wrap;gap:6px}
 #guide .tokrow span{font-family:var(--font-mono);font-size:12px;padding:3px 8px;border-radius:6px;background:var(--sunk);border:1px solid var(--line)}
@@ -450,6 +459,7 @@
 #guide .anat .k2:first-child,#guide .anat .k2:first-child+.v{border-top:0}
 #guide .anat .v.chg{background:var(--boss-soft)}
 #guide .anat .v.chg::before{content:"Changed: ";font-weight:700;color:var(--boss)}
+html[data-lang="zh"] #guide .anat .v.chg::before{content:"改 "}
 #guide .mem{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--ink-2)}
 #guide .mem span{padding:5px 10px;border-radius:8px;border:1.5px dashed var(--line);color:var(--ink-3);transition:all .3s}
 #guide .mem span.y{border-style:solid;border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}

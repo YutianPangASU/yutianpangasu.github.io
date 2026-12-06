@@ -1,0 +1,109 @@
+---
+layout: default
+title: "我的学习路线：从 LLM 训练到航空 World Model"
+excerpt: "我目前的学习重点，做成了一张可交互的学习地图：LLM 训练全流程和它依赖的 infra 共 16 关，World model 线 6 关，终点是一个以天气为条件的空中交通 world model；另有一份后训练算法图鉴。每一关都有阅读材料、动手练习和自测题。"
+lang: zh
+permalink: /zh/blog/learning-route-llm-world-models/
+date: 2026-11-24
+extra_css:
+  - /assets/css/llm-guide.css
+extra_js:
+  - /assets/js/llm-guide-zh.js
+author_profile: false
+---
+{% comment %}
+  Chinese twin of _posts/2026-11-24-learning-route-llm-world-models.html. A page,
+  not a post, so the Blog lists the two languages as one entry (the post's `zh:`
+  front matter points here) and the masthead switch pairs them by URL. Markup
+  skeleton only: stages, diagrams and map are rendered by
+  assets/js/llm-guide-zh.js, styled by assets/css/llm-guide.css (shared with the
+  English post, all scoped under #guide). Unlike the English post, this version
+  keeps the aviation framing of the original (W5, W6). Progress checkmarks live
+  in the reader's localStorage, shared with the English post.
+{% endcomment %}
+{% include base_path %}
+<div id="guide">
+  <header class="top">
+    <div>
+      <div class="kicker">博客 · 当前学习重点</div>
+      <h1>{{ page.title }}</h1>
+      <p class="byline">庞雨田 · {{ page.date | date: "%Y年%-m月%-d日" }} · <a href="{{ base_path }}/zh/blog/">全部文章</a></p>
+      <p class="sub">先走通 LLM 训练的全流程：模型线 10 关（数据、架构、预训练、中期训练、后训练、评测），Infra 线 6 关（GPU、分布式、推理、RL 系统、沙箱、集群），按自己搭建的角度看。再落到航空：World model 线 6 关，做一个以天气为条件的空中交通 world model，用可验证 reward 做 RL 后训练。算法图鉴把后训练算法并排对比。</p>
+    </div>
+    <div class="meter" id="meter" aria-live="polite"></div>
+  </header>
+
+  <div class="tabsbar">
+    <div class="tabgrid">
+      <button type="button" class="tab maptab" id="maptab" data-go="map" aria-selected="true">地图</button>
+      <span class="rowlab">模型线</span><nav class="tabs" id="tabs-m" role="tablist" aria-label="模型线关卡"></nav>
+      <span class="rowlab r2">Infra 线</span><nav class="tabs r2" id="tabs-i" role="tablist" aria-label="Infra 线关卡"></nav>
+      <span class="rowlab r2">World model</span><nav class="tabs r2" id="tabs-w" role="tablist" aria-label="World model 线关卡"></nav>
+      <span class="rowlab r2">算法图鉴</span><nav class="tabs r2" id="tabs-a" role="tablist" aria-label="算法图鉴"></nav>
+    </div>
+  </div>
+
+  <main>
+    <section id="view-map" aria-label="总览地图">
+      <div class="phases" id="phases" aria-label="学习路径"></div>
+      <div class="mapcard">
+        <div class="maptop">
+          <div class="legend">
+            <span class="lg"><i></i>模型线</span>
+            <span class="lg"><i class="sq"></i>Infra 线</span>
+            <span class="lg"><i class="cur"></i>下一关</span>
+            <span class="lg"><i class="done"></i>已攻克</span>
+            <span class="lg"><span class="st">★</span>主攻</span>
+          </div>
+          <span>点任意关卡进入；虚线表示依赖关系</span>
+        </div>
+        <div id="map-host"></div>
+      </div>
+      <div class="tracks2">
+        <div class="tcard w" style="grid-column:1 / -1">
+          <div class="t-eb">SPECIALTY · WORLD MODEL</div>
+          <h3>World model 线：航空 world model 项目</h3>
+          <p class="t-d">沿 2026 年 world model 的主流路线走一遍，再落到航空：以天气为条件、可被意图控制的多机空中交通 world model，用可验证 reward 做 RL 后训练。</p>
+          <div class="pre">先打通：<span class="codes" id="pre-w"></span></div>
+          <div class="mini" id="mini-w"></div>
+        </div>
+      </div>
+      <p class="direction">大方向：全流程要做到能把握方向，后训练和它依赖的 infra 要做到能动手。前沿 post-training 的瓶颈已经从算法本身，转到环境和 reward 的设计、RL 系统的稳定性和评测的严谨性；航空 world model 也一样，难点在数据、reward 和闭环评测。标 ★ 的是重点关，每关都标了要求的深度。</p>
+      <div class="cards">
+        <div class="card">
+          <h3><span class="game">START</span>起点</h3>
+          <ul>
+            <li>会深度学习，熟悉概率建模和序列模型</li>
+            <li>做过轨迹预测或时空建模更好</li>
+            <li>没有从头训练过大模型，也没自己搭过训练集群</li>
+          </ul>
+          <p class="muted">要补的：预训练和数据的一手经验；GPU、分布式和推理系统；RL 后训练的工程细节；world model 的主流做法。</p>
+        </div>
+        <div class="card">
+          <h3><span class="game">GOAL</span>终点：航空 world model</h3>
+          <ul>
+            <li>说得清 LLM 训练全流程每一段的取舍</li>
+            <li>能自己搭训练、rollout 和评测的栈</li>
+            <li>做出以天气为条件、可被意图控制的多机空中交通 world model</li>
+            <li>用分开的可验证 reward 做 RL 后训练，并在模拟器里闭环验证</li>
+          </ul>
+          <p class="muted">前两条是主线（M、I）的产出，后两条是 World model 线（W）的产出。</p>
+        </div>
+        <div class="card">
+          <h3><span class="game">RULES</span>过滤噪音</h3>
+          <ol>
+            <li><b>一手材料</b>：tech report 附录，nanochat、open-instruct、verl、TRL、torchtitan 源码</li>
+            <li><b>真在训模型的人</b>：Smol Playbook、Ultra-Scale Playbook、Interconnects、Thinking Machines、Karpathy、Marin 开发日志</li>
+            <li><b>课程</b>：CS336、rlhfbook、How to Scale Your Model</li>
+            <li><b>X、Medium、公众号、综述</b>：只找线索，不当证据</li>
+          </ol>
+          <p class="muted">先存疑：只在 Qwen 上成立的 RL 结论；单 seed、小 benchmark 上的提升；没有代码或超参的 recipe。</p>
+        </div>
+      </div>
+      <p class="fine">数据：全程只用公开数据。每个数据源用之前先确认许可，比如 OpenSky 只对大学、政府和航空当局免费，其他用途需要授权。链接、模型和数字截至 2026 年 11 月。标“示意”的图只表示效应的形状，不是实测数据。进度只保存在你自己的浏览器里。</p>
+    </section>
+
+    <section id="view-step" hidden></section>
+  </main>
+  <noscript><p class="fine">本页的关卡和示意图需要 JavaScript。</p></noscript>
+</div>

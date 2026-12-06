@@ -51,6 +51,13 @@ Where things live:
   a `/zh/…` permalink; `lang` is what flips the nav links to `/zh/…`, sets
   `<html lang="zh-Hans" data-lang="zh">`, and picks the Chinese strings in the
   shared templates. English pages need nothing extra.
+- **Blog posts** are English. A post with a Chinese version keeps the post in
+  `_posts/` and adds a *page* at `_pages/zh/<slug>.html` with the permalink
+  `/zh` + the post's URL, so the masthead switch pairs the two; the post's
+  `zh:` front matter (title, url, excerpt) makes the Chinese Blog list show the
+  Chinese entry. The learning-route guide is the example:
+  `assets/js/llm-guide.js` (English) and `assets/js/llm-guide-zh.js` (Chinese)
+  share `assets/css/llm-guide.css` and the reader's progress.
 - **Pages with heavy Liquid** (Research, Footprint) keep one body include —
   `_includes/publications-body.html`, `_includes/footprint-body.html` — used by
   both language pages, with the prose branched on `page.lang`. The selected

@@ -959,7 +959,7 @@ D.grpo=function(host){
     var svg=mkSvg(holder,W,H,"Illustrative PPO/GRPO clipped objective");
     flatRange=sign>0?[hi,r1]:[r0,lo];
     S("rect",{x:X(flatRange[0]),y:T,width:X(flatRange[1])-X(flatRange[0]),height:H-T-B,"class":"flat"},svg);
-    txt(svg,(X(flatRange[0])+X(flatRange[1]))/2,H-B-28,"Zero gradient","flatt","middle");
+    txt(svg,(X(flatRange[0])+X(flatRange[1]))/2,sign>0?H-B-28:H-B-76,"Zero gradient","flatt","middle");
     [0.6,0.8,1.0,1.2,1.4,1.6].forEach(function(v){txt(svg,X(v),H-B+18,v.toFixed(1),"axt","middle");});
     txt(svg,L+(W-L-R)/2,H-6,"r = new policy prob / old policy prob","axt","middle");
     [lo,hi].forEach(function(v,k2){ln(svg,X(v),T,X(v),H-B,"vline");txt(svg,X(v)+(k2?4:-4),H-B-6,k2?"1+ε":"1−ε","axt",k2?"start":"end");});
