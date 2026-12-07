@@ -14,7 +14,7 @@ main:
     title_zh: "简历"
     url: /cv/
 
-  - title: "Blog"
+  - title: "Blogs"
     title_zh: "博客"
     url: /blog/
 
@@ -22,6 +22,6 @@ main:
     title_zh: "软件"
     url: /software/
 
-  - title: "Footprint"
+  - title: "Footprints"
     title_zh: "足迹"
     url: /footprint/
