@@ -229,13 +229,13 @@ repository in `~/research/tarmac`; rebuild the folder from there:
 
     cd ~/research/tarmac
     python3 tools/build_site.py --out ../webpage/tarmac \
-        --relay https://visits.yutianpang.com/tarmac \
-        --airports KAUS,KSFO,KLAX,KJFK,KORD,KATL,KDFW,KDEN,KSEA,KBOS,KPHX,KLAS,EGLL,EHAM,LFPG,EDDF \
+        --relay https://tarmac-api.yutianpang.com/api \
+        --swim KDFW,KSFO,KLAX,KATL,KJFK \
+        --airports KAUS,KSFO,KLAX,KJFK,KORD,KATL,KDFW,KDEN,KSEA,KBOS,KPHX,KLAS,KOKC \
         --home-label "Yutian Pang" --home-url /software/
 
-Add `--swim KDFW,KSFO,KLAX` (the airports the FAA SWIM subscription covers) so
-the airport list groups them, and use
-`--relay https://tarmac-api.yutianpang.com/api` (see below).
+`--swim` names the airports the FAA SWIM subscription covers, so the airport
+list groups them; `--relay` is the live backend (see below).
 
 Imagery, terrain and flight routes are fetched by the visitor's browser straight
 from their public sources. Aircraft positions and weather cannot be: those

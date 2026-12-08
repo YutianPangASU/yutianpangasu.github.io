@@ -91,6 +91,10 @@ async function boot() {
     return;
   }
   localStorage.setItem('tarmac.airport', icao);
+  // Buildings, pavement and roads are asked for at once, so they download while the terrain does
+  // and not behind the hundreds of map tiles that follow.
+  const early = { osm: backend.osm(icao), faa: backend.faa(icao), roads: backend.roads(icao) };
+  for (const k in early) early[k].catch(() => {});
   $('airport-name').textContent = `${meta.name}${meta.iata ? ` (${meta.iata})` : ''}`;
   if (swim.has(icao)) $('airport-name').insertAdjacentHTML('beforeend', '<span class="chip" title="Surface radar and terminal tracks from the FAA SWIM feed">FAA SWIM</span>');
   document.title = `${meta.iata || icao} live · Tarmac`;
@@ -196,7 +200,7 @@ async function boot() {
   // aerial photograph is all there is, as before.
   async function loadRoads() {
     let data = null;
-    try { data = await backend.roads(icao); } catch { return; }
+    try { data = await early.roads; } catch { return; }
     if (!data || !data.roads || !airport) return;
     airport.roads = buildRoads(data, terrain);
     for (const m of airport.roads.children) m.material.color.copy(sky.ground);
@@ -204,14 +208,15 @@ async function boot() {
   }
   async function loadOsm(attempt) {
     let osm;
-    try { osm = await backend.osm(icao); } catch {
-      if (attempt < 6) { osmNote = 'OpenStreetMap is busy, retrying…'; setTimeout(() => loadOsm(attempt + 1), 15000); }
-      else osmNote = 'Buildings unavailable (OpenStreetMap did not answer).';
+    try { osm = await (attempt ? backend.osm(icao) : early.osm); } catch {
+      if (attempt < 6) { osmNote = 'OpenStreetMap is busy, retrying…'; setTimeout(() => loadOsm(attempt + 1), attempt ? 15000 : 3000); }
+      else { osmNote = 'Buildings unavailable (OpenStreetMap did not answer).'; terrain.limit = Infinity; }
       return;
     }
     // Surveyed pavement outlines where the FAA publishes them; the scene works without.
     let faa = null;
-    try { faa = await backend.faa(icao); } catch { /* optional */ }
+    try { faa = await early.faa; } catch { /* optional */ }
+    terrain.limit = Infinity;
     airport = buildAirport(osm, terrain, faa);
     airport.buildings.visible = state.buildings;
     airport.towerMesh.visible = state.buildings && rig.mode !== 'tower';
@@ -225,6 +230,9 @@ async function boot() {
     traffic.net = new TaxiNet(osm);
     osmNote = '';
   }
+  // Until the buildings are in, the map takes only a few connections, so a slow line is not
+  // shared out among tiles that can wait.
+  if (backend.hosted) { terrain.limit = 4; setTimeout(() => { terrain.limit = Infinity; }, 20000); }
   loadOsm(0);
 
   async function refreshMetar() {
@@ -372,6 +380,10 @@ async function boot() {
   traffic.start();
   syncMode();
   let last = performance.now(), slow = 0, frames = 0;
+  // Detailed aircraft models are megabytes each: they wait until the airfield is sharp (or 40 s),
+  // so the map and the models do not share a slow line.
+  traffic.hifiHold = true;
+  const hifiHoldUntil = last + 40000;
   $('loading').classList.add('done');
   if (arrive > 250000) setTimeout(() => rig.home(), 900);
 
@@ -390,7 +402,10 @@ async function boot() {
     last = now;
     traffic.update(dt, camera);
     rig.update(dt);
+    // Past this distance the haze has swallowed 99.9% of the ground's colour.
+    terrain.reach = 2.6 / scene.fog.density;
     terrain.update(camera);
+    if (traffic.hifiHold && (!terrain.fieldLoading || now > hifiHoldUntil)) traffic.hifiHold = false;
     const out = camera.position.length();
     traffic.group.visible = out < 450000;
     const globe = terrain.globeK >= 1;

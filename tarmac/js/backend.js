@@ -178,8 +178,18 @@ function hostedBackend(site) {
     if (!recordings.has(icao)) recordings.set(icao, getGzJson(`data/replay/${icao}.json.gz`));
     return recordings.get(icao);
   };
+  // A random name for this tab, so the backend can count how many pages are open. It says
+  // nothing about the visitor and is gone when the tab closes.
+  let viewer = '';
+  try {
+    viewer = sessionStorage.getItem('tarmac.viewer') || '';
+    if (!/^[a-z0-9]{16}$/.test(viewer)) {
+      viewer = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+      sessionStorage.setItem('tarmac.viewer', viewer);
+    }
+  } catch { /* storage switched off: the backend tells pages apart without it */ }
   async function live(icao, a) {
-    const p = await getJson(`${relay}/aircraft?icao=${icao}&lat=${a.lat.toFixed(2)}&lon=${a.lon.toFixed(2)}`,
+    const p = await getJson(`${relay}/aircraft?icao=${icao}&lat=${a.lat.toFixed(2)}&lon=${a.lon.toFixed(2)}${viewer ? `&v=${viewer}` : ''}`,
       { signal: AbortSignal.timeout(9000) });
     if (!p.sources || !p.sources.length) throw new Error('no feed');
     return p;

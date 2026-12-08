@@ -32,6 +32,10 @@ export class Terrain {
     this.queue = [];
     this.inflight = 0;
     this.inflightSlow = 0;
+    this.limit = Infinity;        // lowered by the page while something more urgent is downloading
+    this.reach = Infinity;        // metres beyond which haze hides the ground (set by the page)
+    this.inflightFirst = 0;       // tiles on the way to a sharp airfield: being fetched,
+    this.queuedFirst = 1;         // and still waiting (unknown until the first frame: assume some)
     this.frame = 0;
     this.pending = 0;
     this.indexCache = new Map();
@@ -327,10 +331,14 @@ void main() {
 
   async load(node) {
     node.state = 'loading';
-    const slow = this.imagery.slow(node.z);
+    const slow = this.imagery.slow(node.z), first = node.first;
     this.inflight++;
+    if (first) this.inflightFirst++;
     if (slow) this.inflightSlow++;
-    const dz = Math.min(node.z, DEM_MAX_Z), sh = node.z - dz;
+    // A tile's mesh is at most 32 cells across and an elevation tile is 256, so a distant tile
+    // takes its heights from the elevation tile three levels up, which it shares with 63 others.
+    // Close up (z14 and beyond) the finest elevation is used, as objects on the ground are.
+    const dz = node.z >= DEM_MAX_Z ? DEM_MAX_Z : Math.max(ROOT_Z, node.z - 3), sh = node.z - dz;
     const dx = node.x >> sh, dy = node.y >> sh;
     try {
       const [bitmap, dem] = await Promise.all([
@@ -354,6 +362,7 @@ void main() {
     } finally {
       this.inflight--;
       if (slow) this.inflightSlow--;
+      if (first) this.inflightFirst--;
     }
   }
 
@@ -371,16 +380,22 @@ void main() {
     return Math.hypot(dx, dz, c.y - node.elev);
   }
 
+  // The airfield itself: always sharp, and fetched ahead of everything else.
+  overField(node) {
+    return this.camToField < 90000 &&
+      Math.abs(node.cx) - node.hx < AIRFIELD_RADIUS && Math.abs(node.cz) - node.hz < AIRFIELD_RADIUS;
+  }
+
   wantSplit(node) {
     const d = this.dist(node);
-    if (d < node.size * SPLIT_K) {
+    // Ground the haze hides gets no finer picture. (Seen as a globe there is no haze to speak of.)
+    if (d < node.size * SPLIT_K && (d < this.reach || this.globeK > 0.5)) {
       if (d < node.size * 0.8) return true;
       if (this.globeK > 0.5) this.sphere.center.copy(node.g); else this.sphere.center.set(node.cx, node.elev, node.cz);
       this.sphere.radius = node.size * 0.75 + 300;
       if (this.frustum.intersectsSphere(this.sphere)) return true;
     }
-    return node.z < AIRFIELD_Z && this.camToField < 90000 &&
-      Math.abs(node.cx) - node.hx < AIRFIELD_RADIUS && Math.abs(node.cz) - node.hz < AIRFIELD_RADIUS;
+    return node.z < AIRFIELD_Z && this.overField(node);
   }
 
   split(node) {
@@ -393,10 +408,16 @@ void main() {
 
   // The coarse levels between the whole Earth and the airport are fetched side by side, so the
   // deeper tree costs no extra waiting when the page opens.
+  // Tiles whose children are requested without waiting for the tile itself: the coarse levels,
+  // and every level over the airfield, so the place the visitor came to see sharpens first.
+  eager(node) {
+    return node.z < EAGER_Z || (node.z < AIRFIELD_Z && this.overField(node));
+  }
+
   warm(node, now) {
     node.seen = now;
     this.request(node, now);
-    if (node.z >= EAGER_Z || node.noSplit || !this.wantSplit(node)) return;
+    if (!this.eager(node) || node.noSplit || !this.wantSplit(node)) return;
     this.split(node);
     for (const c of node.children) this.warm(c, now);
   }
@@ -406,7 +427,7 @@ void main() {
     this.request(node, now);
     if (node.z < this.imagery.maxZ && !node.noSplit && this.wantSplit(node)) {
       this.split(node);
-      const eager = node.z < EAGER_Z;
+      const eager = this.eager(node);
       let ready = true;
       for (const c of node.children) {
         c.seen = now;
@@ -417,28 +438,37 @@ void main() {
         for (const c of node.children) this.select(c, now, out);
         return;
       }
-      if (eager) for (const c of node.children) if (c.state !== 'ready') this.warm(c, now);
+      if (eager) for (const c of node.children) this.warm(c, now);   // ready ones too: their children are wanted as well
     }
     if (node.state === 'ready') out.add(node.mesh);
   }
 
   pump(now) {
-    if (!this.queue.length || this.inflight >= MAX_INFLIGHT) return;
+    const max = Math.min(MAX_INFLIGHT, this.limit);
+    if (!this.queue.length) this.queuedFirst = 0;
+    if (!this.queue.length || this.inflight >= max) return;
     // Drop requests nobody wants any more, then load nearest first.
     this.queue = this.queue.filter(n => {
       if (now - n.seen > 1500 || n.state !== 'new') { n.queued = false; return false; }
-      n.prio = this.dist(n) / n.size;
+      // First the tiles that lead down to the airfield, coarse to fine. A tile is drawn only once
+      // its three siblings are in too, so they count as part of that path.
+      n.first = n.z <= AIRFIELD_Z && (this.overField(n) || !!(n.parent && this.overField(n.parent)));
+      n.prio = this.dist(n) / n.size - (n.first ? 1000 : 0);
       return true;
     });
     this.queue.sort((a, b) => b.prio - a.prio);
-    for (let i = this.queue.length - 1; i >= 0 && this.inflight < MAX_INFLIGHT; i--) {
+    for (let i = this.queue.length - 1; i >= 0 && this.inflight < max; i--) {
       const n = this.queue[i];
       if (this.imagery.slow(n.z) && this.inflightSlow >= MAX_INFLIGHT_SLOW) continue;
       this.queue.splice(i, 1);
       n.queued = false;
       this.load(n);
     }
+    this.queuedFirst = this.queue.reduce((k, n) => k + (n.first ? 1 : 0), 0);
   }
+
+  // True while the picture of the airfield itself is still coming in.
+  get fieldLoading() { return this.inflightFirst + this.queuedFirst > 0; }
 
   disposeNode(node) {
     if (node.children) { for (const c of node.children) this.disposeNode(c); node.children = null; }

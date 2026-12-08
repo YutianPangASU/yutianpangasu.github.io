@@ -696,7 +696,9 @@ export class Traffic {
     if (this.hifiCap == null) this.hifiCap = 10;
     if (this.frameMs > 55) this.hifiCap = Math.max(3, this.hifiCap - 2);
     else if (this.frameMs < 28) this.hifiCap = Math.min(HIFI_MAX, this.hifiCap + 1);
-    for (const [, ac, h] of near) { if (want.size >= this.hifiCap) break; want.set(ac, h); }
+    // While the page is still fetching the airfield, only a selected aircraft gets its model.
+    const cap = this.hifiHold ? 0 : this.hifiCap;
+    for (const [, ac, h] of near) { if (want.size >= cap) break; want.set(ac, h); }
     for (const ac of this.map.values()) {
       const h = want.get(ac);
       if (ac.hifi && (!h || ac.hifi.userData.key !== h.key)) this.detachHifi(ac);
