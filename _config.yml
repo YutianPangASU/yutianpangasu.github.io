@@ -13,7 +13,7 @@ title                    : "Yutian Pang"
 title_zh                 : "庞雨田"  # shown when the masthead 中文/ENG toggle is set to 中文
 title_separator          : "-"
 name                     : &name "Yutian Pang"
-description              : &description "Yutian Pang, PhD — Postdoctoral Fellow in Aerospace Engineering at UT Austin. Smart aviation research: air traffic control and advanced air mobility with AI, machine learning, and optimization."
+description              : &description "Yutian Pang, PhD — Postdoctoral Fellow in Aerospace Engineering at UT Austin. Aerospace safety under uncertainty: air traffic control, advanced air mobility, and assured autonomy with AI, machine learning, and optimization."
 url                      : https://yutianpang.com
                                                            # or if you already have some other page hosted on Github then use "https://[your GitHub username].github.io/[Your Repo Name]"
 baseurl                  : "" # the subpath of your site, e.g. "/blog"
