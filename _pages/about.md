@@ -21,11 +21,27 @@ _I am always open to collaborations and am actively looking for research opportu
 
 Research areas
 ======
-My research is on **aerospace safety under uncertainty**, organized by where the uncertainty comes from.
+My research is on **aerospace safety under uncertainty**. Accurate models of an aerospace operation are hard to build when weather changes, people respond differently, and equipment degrades. I describe the range of plausible outcomes with distributions and confidence intervals, and use them to choose actions and assess risk.
 
-* **Weather:** changing conditions
-* **Human:** variable behavior
-* **Functional:** communication link degradation
+<div class="research-loop">
+<div class="research-loop__text" markdown="1">
+For each source of uncertainty, I work through the same loop:
+
+* **Understand** what the uncertainty does to the operation.
+* **Assess** the risk it creates.
+* **Decide** what to do under it.
+* **Certify** that the result meets the safety target.
+</div>
+<div class="research-loop__figure"><img src="/images/research-loop.webp" alt="The research loop drawn as a flight path that climbs from an airport, labeled air traffic today, through four waypoints, understand, assess, decide, and certify, toward satellites in orbit, labeled space traffic next." /></div>
+</div>
+
+I apply the loop to three sources of uncertainty:
+
+* **Weather: changing conditions.** To **understand** it, I predict how flights deviate from the filed route in convective weather and quantify the uncertainty of each prediction. To **assess** the risk, I estimate the probability of an unstabilized approach under uncertain winds. I then **decide** how to coordinate landing schedules and descent trajectories in the terminal area under stochastic wind, and **certify** that the optimized descent meets a target probability of a stabilized approach.
+
+* **Human: variable behavior.** To **understand** it, I predict air traffic controller workload with conformal uncertainty bounds, using terminal simulations run with retired controllers. To **assess** its effect, I model how pilot response delays in straight-in and downwind merges limit runway throughput. I then **decide** the landing sequence under uncertain arrival times, and **certify** by evaluating runway conflict alerts that combine controller voice communication with ADS-B surveillance on replays of recorded events.
+
+* **Functional: communication link degradation.** To **understand** it, I measure how delay and loss on the command link change the flight of a remotely piloted aircraft. To **assess** the risk, I estimate mission success across link availability and latency. I then **decide** how aircraft avoid collisions when they cannot exchange coordination messages, using a reactive heading law, and **certify** by deriving the onboard autonomy and link reliability that a system needs to meet a given level of safety.
 
 Selected publications
 ======

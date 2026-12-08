@@ -402,6 +402,40 @@
 
 
 /*
+   Research loop on the homepage: the four steps beside the flight path figure
+   ========================================================================== */
+
+.research-loop {
+  margin: 0 0 1em;
+
+  @include breakpoint($small) {
+    display: flex;
+    align-items: center;
+    gap: 1.5em;
+  }
+}
+
+.research-loop__text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.research-loop__figure {
+  flex: 0 0 44%;
+  max-width: 340px;
+  margin: 0 auto;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    /* the figure's white paper takes on the page backdrop */
+    mix-blend-mode: multiply;
+  }
+}
+
+
+/*
    Publication figure (representative figure/GIF on a publication page)
    ========================================================================== */
 
