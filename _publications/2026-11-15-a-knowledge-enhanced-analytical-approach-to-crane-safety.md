@@ -14,7 +14,7 @@ bibtex: |
   @unpublished{pang2026crane,
     title = {A Knowledge-Enhanced Analytical Approach to Crane Safety Bridging Accident Reports and Physics Simulations},
     author = {Pang, Y. and Shin, Y. and Barclay, W. and Adams, C. and Singhose, W. and Kendall, A. and Clarke, J.},
-    note = {Working paper, to be submitted to Reliability Engineering \& System Safety},
+    note = {Working paper, to be submitted to Accident Analysis \& Prevention},
     year = {2026}
   }
 ---
