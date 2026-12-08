@@ -13,11 +13,17 @@ async function getJson(url, opts) {
   return r.json();
 }
 
+// The largest file fetched from the site so far and how long it took: a measure of the line.
+export const download = { bytes: 0, ms: 0 };
+
 async function getGzJson(url) {
+  const t0 = performance.now();
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   if (typeof DecompressionStream === 'undefined') throw new Error('this browser cannot unpack the data');
-  return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  const packed = await r.blob();
+  if (packed.size > download.bytes) { download.bytes = packed.size; download.ms = Math.round(performance.now() - t0); }
+  return new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).json();
 }
 
 // Flight status is paid for by the query, so the backend may answer "not now" (429).
@@ -188,8 +194,15 @@ function hostedBackend(site) {
       sessionStorage.setItem('tarmac.viewer', viewer);
     }
   } catch { /* storage switched off: the backend tells pages apart without it */ }
+  // Now and then the page also says how it is doing (frame time, download speed, what is drawn),
+  // so a slow page can be explained from the backend. See `perf` in main.js for what is sent.
+  let polls = 0;
+  const health = () => {
+    if (!api.perf || polls++ % 5 !== 1) return '';
+    try { return '&' + new URLSearchParams(api.perf()).toString(); } catch { return ''; }
+  };
   async function live(icao, a) {
-    const p = await getJson(`${relay}/aircraft?icao=${icao}&lat=${a.lat.toFixed(2)}&lon=${a.lon.toFixed(2)}${viewer ? `&v=${viewer}` : ''}`,
+    const p = await getJson(`${relay}/aircraft?icao=${icao}&lat=${a.lat.toFixed(2)}&lon=${a.lon.toFixed(2)}${viewer ? `&v=${viewer}` : ''}${health()}`,
       { signal: AbortSignal.timeout(9000) });
     if (!p.sources || !p.sources.length) throw new Error('no feed');
     return p;
@@ -215,8 +228,9 @@ function hostedBackend(site) {
     return replay.next();
   }
 
-  return {
+  const api = {
     hosted: true,
+    perf: null,                      // set by the page: () => numbers describing how it is running
     pollMs: 3000,
     home: site.home || null,
     get airports() { return site.airports || []; },
@@ -270,4 +284,5 @@ function hostedBackend(site) {
       : { maxZ: 14, slow: () => false,
         load: (z, x, y) => tileBitmap(`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${z}/${y}/${x}.jpg`, 'image/jpeg') },
   };
+  return api;
 }

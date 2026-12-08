@@ -10,7 +10,7 @@ import { TaxiNet } from './taxinet.js';
 import { Sky } from './sky.js';
 import { CameraRig } from './camera.js';
 import { AtcAudio } from './audio.js';
-import { createBackend } from './backend.js';
+import { createBackend, download } from './backend.js';
 import { renderWeather, initList, renderList, renderDetail, renderClock, renderFeed, initFlightStatus, requestFlight, hideFlight } from './ui.js';
 
 // Code, name, latitude, longitude. The position puts the airport's pin on the globe.
@@ -94,6 +94,7 @@ async function boot() {
   // Buildings, pavement and roads are asked for at once, so they download while the terrain does
   // and not behind the hundreds of map tiles that follow.
   const early = { osm: backend.osm(icao), faa: backend.faa(icao), roads: backend.roads(icao) };
+  const health = { gpu: '', built: 0, sharp: 0 };     // what the page reports about itself (hosted copy)
   for (const k in early) early[k].catch(() => {});
   $('airport-name').textContent = `${meta.name}${meta.iata ? ` (${meta.iata})` : ''}`;
   if (swim.has(icao)) $('airport-name').insertAdjacentHTML('beforeend', '<span class="chip" title="Surface radar and terminal tracks from the FAA SWIM feed">FAA SWIM</span>');
@@ -109,6 +110,10 @@ async function boot() {
     return;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  try {
+    const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    health.gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '').slice(0, 90);
+  } catch { /* not told: fine */ }
   const labelRenderer = new CSS2DRenderer({ element: $('labels') });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 2, 900000);
@@ -229,6 +234,7 @@ async function boot() {
     traffic.gates = osm.gates || [];
     traffic.net = new TaxiNet(osm);
     osmNote = '';
+    health.built = Math.round(performance.now());
   }
   // Until the buildings are in, the map takes only a few connections, so a slow line is not
   // shared out among tiles that can wait.
@@ -383,7 +389,20 @@ async function boot() {
   // Detailed aircraft models are megabytes each: they wait until the airfield is sharp (or 40 s),
   // so the map and the models do not share a slow line.
   traffic.hifiHold = true;
-  const hifiHoldUntil = last + 40000;
+  const hifiHoldUntil = last + 12000;
+  // How this page is running, for the backend's viewer report: nothing about the visitor beyond
+  // the graphics chip's name, and none of it is written to disk there.
+  backend.perf = () => {
+    let painted = 0;
+    for (const ac of traffic.map.values()) if (ac.hifi) painted++;
+    return {
+      fm: Math.round(traffic.frameMs || 0), px: canvas.width * canvas.height, gl: health.gpu,
+      ac: traffic.map.size, hf: painted, hc: traffic.hifiHold ? -1 : (traffic.hifiCap ?? 0),
+      tp: terrain.pending, up: Math.round(performance.now() / 1000),
+      bt: health.built, sh: health.sharp,
+      ob: download.bytes, om: download.ms,          // the buildings file: how fast the line is
+    };
+  };
   $('loading').classList.add('done');
   if (arrive > 250000) setTimeout(() => rig.home(), 900);
 
@@ -406,6 +425,7 @@ async function boot() {
     terrain.reach = 2.6 / scene.fog.density;
     terrain.update(camera);
     if (traffic.hifiHold && (!terrain.fieldLoading || now > hifiHoldUntil)) traffic.hifiHold = false;
+    if (!health.sharp && !terrain.fieldLoading) health.sharp = Math.round(now);
     const out = camera.position.length();
     traffic.group.visible = out < 450000;
     const globe = terrain.globeK >= 1;

@@ -142,24 +142,43 @@ export class Traffic {
     this.onChange();
   }
 
-  // The feeds can hand the same aircraft over under a new identifier (a radar track that gains its
-  // transponder address, say). It is then the same object under a new key, not a second aircraft.
+  // One callsign, one aircraft. The feeds can hand the same aircraft over under a new identifier
+  // (a radar track that gains its transponder address, say, or an aircraft on the ground known by
+  // its address while its transponder is heard and by its radar track in between). It is then the
+  // same object under a new key, not a second aircraft. If the page already has it under the new
+  // key as well, the copy the feed has stopped listing goes at once: left to the usual wait for a
+  // silent target, it would stand next to the live one under the same callsign.
   reconcile(list) {
-    let present = null;
+    const present = new Set();
+    for (const a of list) present.add(a.hex);
+    let gone = null;                    // callsign -> targets the feed no longer lists
+    for (const ac of this.map.values()) {
+      const name = (ac.info.flight || '').trim();
+      if (!name || present.has(ac.hex)) continue;
+      gone ||= new Map();
+      if (!gone.has(name)) gone.set(name, []);
+      gone.get(name).push(ac);
+    }
+    if (!gone) return;
     for (const a of list) {
-      if (this.map.has(a.hex) || !a.flight) continue;
-      present ||= new Set(list.map(x => x.hex));
-      const name = a.flight.trim();
-      for (const [hex, ac] of this.map) {
-        if (present.has(hex) || (ac.info.flight || '').trim() !== name) continue;
-        if (Math.abs(ac.info.lat - a.lat) > 0.05 || Math.abs(ac.info.lon - a.lon) > 0.05) continue;
-        if (modelFor({ ...ac.info, ...a }) !== ac.model) { this.remove(hex); break; }   // drawn as the wrong thing: replace at once
-        this.map.delete(hex);
-        if (this.selected === hex) this.selected = a.hex;
+      const name = (a.flight || '').trim();
+      const old = name && gone.get(name);
+      if (!old) continue;
+      gone.delete(name);
+      for (const ac of old) {
+        if (Math.abs(ac.info.lat - a.lat) > 0.05 || Math.abs(ac.info.lon - a.lon) > 0.05) continue;   // far away: someone else
+        const hex = ac.hex;
         if (this.hideHex === hex) this.hideHex = a.hex;
-        ac.hex = ac.el.dataset.hex = a.hex;
-        this.map.set(a.hex, ac);
-        break;
+        if (this.map.has(a.hex)) {                          // already here under the new key
+          if (this.selected === hex) this.select(a.hex);
+          this.remove(hex);
+        } else if (modelFor({ ...ac.info, ...a }) !== ac.model) this.remove(hex);   // drawn as the wrong thing: replace at once
+        else {
+          this.map.delete(hex);
+          if (this.selected === hex) this.selected = a.hex;
+          ac.hex = ac.el.dataset.hex = a.hex;
+          this.map.set(a.hex, ac);
+        }
       }
     }
   }
