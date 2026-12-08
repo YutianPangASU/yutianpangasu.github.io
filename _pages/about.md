@@ -21,36 +21,11 @@ _I am always open to collaborations and am actively looking for research opportu
 
 Research areas
 ======
-My research is on **aerospace safety under uncertainty**. Accurate models of an aerospace operation are hard to build when weather changes, people respond differently, and equipment degrades. I describe the range of plausible outcomes with distributions and confidence intervals, and use them to choose actions and assess risk. Each source of uncertainty goes through the same four steps: **understand** what it does to the operation, **assess** the risk it creates, **decide** under it, and **certify** the result.
+My research is on **aerospace safety under uncertainty**, organized by where the uncertainty comes from.
 
-1. **Weather: changing conditions.** Convective weather and wind in civil aviation operations, from predicting trajectory changes to evaluating and designing airport approaches:
-   * **Understand:** predict how flights deviate from the filed plan in convective weather, with the uncertainty of each prediction quantified.
-   * **Assess:** estimate the probability of an unstabilized approach under uncertain winds for continuous descent and delayed deceleration procedures.
-   * **Decide:** coordinate landing schedules and descent trajectories in the terminal area under stochastic wind.
-   * **Certify:** verify that an optimized descent procedure meets a target probability of a stabilized approach.
-2. **Human: variable behavior.** Pilot and controller behavior in terminal and airport operations, and the decisions and alerts that depend on it:
-   * **Understand:** predict air traffic controller workload with conformal uncertainty bounds, from terminal simulations with retired controllers.
-   * **Assess:** model how pilot response delays in straight-in and downwind merges limit runway throughput.
-   * **Decide:** optimize the landing sequence under uncertain arrival times.
-   * **Certify:** evaluate runway conflict alerts that combine controller voice communication with ADS-B surveillance, tested on replays of recorded events.
-3. **Functional: communication link degradation.** The tradeoff between automation and the communication link, from flight performance to safety requirements:
-   * **Understand:** measure how delay and loss on the command link change the flight of a remotely piloted aircraft.
-   * **Assess:** estimate mission success across link availability and latency.
-   * **Decide:** avoid collisions with a reactive heading law when aircraft cannot exchange coordination messages.
-   * **Certify:** derive the onboard autonomy and link reliability that a system needs to meet a given level of safety.
-
-Research agenda
-======
-Going forward, my agenda is **assured autonomy**: intelligent aerospace systems whose safety and performance are assured at every level of autonomy, from basic automation through partial automation and conditional autonomy to highly and fully autonomous operation.
-
-* **Foundations:** simulation and learning, used together. Simulation guides learning, and learned models serve as surrogates for simulation.
-* **Focuses:** safety, security, risk, robustness, and verification.
-
-The agenda has three directions:
-
-* **Communication and automation tradeoffs.** Quantify how onboard automation can maintain safety and performance as communication links degrade, in air, space, and ground systems and in remote surgery.
-* **Fully autonomous agentic systems.** Design agents that perceive, predict, plan, and act in changing conditions, then verify that they meet safety constraints and test how they recover from failures.
-* **Automated air and space traffic control.** Build a common traffic control platform for conventional air traffic control, urban air mobility, and space traffic, which predicts conflicts and coordinates routes and maneuvers.
+* **Weather:** changing conditions
+* **Human:** variable behavior
+* **Functional:** communication link degradation
 
 Selected publications
 ======
