@@ -156,6 +156,31 @@ in sitewide from `_includes/scripts.html`, so every page counts, not only the
 homepage. The worker drops repeat hits from the same IP inside 30 minutes, so
 one reader browsing several pages is still one visit.
 
+## Authenticator (one-time codes on the visit log)
+
+The visit log at https://visits.yutianpang.com/admin can show the same
+six-digit codes as a phone authenticator app. One-time setup (worker →
+Settings → Variables and Secrets, both of type **Secret**):
+
+1. `TOTP_SECRETS`: one account per line, `GitHub: SETUPKEY`, where SETUPKEY is
+   the text key a site shows beside its 2FA QR code. Add a line per account.
+2. `TOTP_KEY`: a passphrase of at least 8 characters, different from the
+   admin key. The page asks for it before showing any code.
+3. Optional, `RECOVERY_CODES`: the recovery codes the site hands out when 2FA
+   is switched on, separated by spaces or new lines.
+4. Optional, `RECOVERY_QA`: the security questions that unlock those codes,
+   one per line as `Question | answer`, at least two. Answers ignore case,
+   spaces and punctuation, so `10/25/1990` and `10251990` match, but
+   `1/2/1990` and `01/02/1990` do not. The questions appear on the page, the
+   answers never do.
+5. Paste the current `worker/visitor-worker.js` into the worker and Deploy.
+
+None of these values goes in this repository (it is public) or in `_config.yml`.
+Codes lock again on reload and after five minutes; five wrong passphrases
+from one IP lock it out for an hour. Keep each site's recovery codes somewhere
+else, since this page is the only copy of the second factor unless the same
+setup key is also added to a phone app.
+
 ## Counting readers in mainland China
 
 Visitors in mainland China load the site normally, because GitHub Pages is

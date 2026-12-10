@@ -32,6 +32,13 @@
  *   GET  /inbox   — owner-only list of received messages (same key/cookie as
  *                   /admin), newest first, with a "mark handled" toggle
  *                   (POST /inbox/toggle). Shows whether the email went out.
+ *   POST /totp    — owner-only one-time codes for the Authenticator card on
+ *                   /admin. Needs the admin cookie and the TOTP_KEY passphrase
+ *                   in the JSON body; wrong passphrases are counted and locked
+ *                   out (5 per IP per hour, 50 per day).
+ *   POST /recovery — owner-only 2FA recovery codes for the same card, released
+ *                   when every security question in RECOVERY_QA is answered
+ *                   correctly. Wrong answers count toward the same lockout.
  *
  * Setup (Cloudflare dashboard, ~5 minutes):
  *   1. Workers & Pages → Create → Worker ("visitor-log"), paste this file,
@@ -60,6 +67,21 @@
  *      (hostname yutianpang.com, mode Managed). Put the matching site key in
  *      _config.yml under contact.turnstile_site_key. Leave both unset to skip
  *      the captcha; the honeypot and rate limits still apply.
+ *
+ * Authenticator (same Variables and Secrets page; both of type Secret, and
+ * neither value belongs in this repository, which is public):
+ *  10. Secret TOTP_SECRETS — one account per line, "GitHub: SETUPKEY", where
+ *      SETUPKEY is the text key a site shows beside its 2FA QR code. A full
+ *      otpauth:// URI also works.
+ *  11. Secret TOTP_KEY — a passphrase of at least 8 characters, different
+ *      from ADMIN_KEY. /admin asks for it before showing any code. The card
+ *      stays hidden until TOTP_SECRETS exists.
+ *  12. Optional secret RECOVERY_CODES — the recovery codes a site hands out
+ *      when 2FA is switched on, separated by spaces or new lines.
+ *  13. Optional secret RECOVERY_QA — the security questions that unlock them,
+ *      one per line as "Question | answer", at least two. Answers ignore case,
+ *      spaces and punctuation. The questions are shown on /admin, the answers
+ *      never are.
  *
  * Messages are stored in D1 even when the email fails to send, so nothing is
  * lost if a key is missing or wrong; /inbox flags undelivered ones.
@@ -174,6 +196,364 @@ function adminHeaders(env, { qKey }) {
       `adminkey=${qKey}; HttpOnly; Secure; Path=/; Max-Age=31536000; SameSite=Lax`;
   }
   return headers;
+}
+
+// ---------------------------------------------------------------------------
+// Authenticator (one-time codes on the visitor log page)
+// ---------------------------------------------------------------------------
+//
+// Standard TOTP (RFC 6238), the same codes a phone authenticator app shows.
+// The setup keys live only in the TOTP_SECRETS secret. Codes are released for
+// the admin cookie plus a second, longer passphrase (TOTP_KEY): the admin key
+// travels in URLs and guards nothing worse than a visit log, while these codes
+// are the second factor of real accounts.
+
+const TOTP_KEY_MIN = 8;
+const TOTP_FAILS_PER_IP_PER_HOUR = 5;
+const TOTP_FAILS_PER_DAY = 50;
+const TOTP_HASHES = { SHA1: "SHA-1", SHA256: "SHA-256", SHA512: "SHA-512" };
+
+function base32Decode(text) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const out = [];
+  let bits = 0, value = 0;
+  for (const ch of String(text).toUpperCase().replace(/[\s=-]/g, "")) {
+    const i = alphabet.indexOf(ch);
+    if (i < 0) throw new Error("not base32");
+    value = (value << 5) | i;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((value >>> bits) & 255);
+      value &= (1 << bits) - 1;
+    }
+  }
+  return new Uint8Array(out);
+}
+
+async function totpCode(secret, seconds, { digits = 6, period = 30, hash = "SHA-1" } = {}) {
+  const counter = Math.floor(seconds / period);
+  const msg = new DataView(new ArrayBuffer(8));
+  msg.setUint32(0, Math.floor(counter / 2 ** 32));
+  msg.setUint32(4, counter >>> 0);
+  const key = await crypto.subtle.importKey("raw", base32Decode(secret), { name: "HMAC", hash }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, msg));
+  const at = mac[mac.length - 1] & 15;
+  const num = ((mac[at] & 127) << 24) | (mac[at + 1] << 16) | (mac[at + 2] << 8) | mac[at + 3];
+  return String(num % 10 ** digits).padStart(digits, "0");
+}
+
+// TOTP_SECRETS holds one account per line (or comma separated), each either
+// "Label: SETUPKEY" or a full otpauth:// URI as encoded in the setup QR code.
+function totpAccounts(env) {
+  return String(env.TOTP_SECRETS || "").split(/[\n,]+/).map(s => s.trim()).filter(Boolean).map((entry, i) => {
+    if (/^otpauth:\/\//i.test(entry)) {
+      const u = new URL(entry);
+      const p = u.searchParams;
+      let label = u.pathname.replace(/^\/+/, "");
+      try { label = decodeURIComponent(label); } catch (_) { /* keep it raw */ }
+      return {
+        label: label || p.get("issuer") || "Account " + (i + 1),
+        secret: p.get("secret") || "",
+        digits: Number(p.get("digits")) || 6,
+        period: Number(p.get("period")) || 30,
+        hash: TOTP_HASHES[(p.get("algorithm") || "SHA1").toUpperCase()] || "SHA-1",
+      };
+    }
+    const m = entry.match(/^(.+?)\s*[:=]\s*([A-Za-z2-7\s-]+=*)$/);
+    return m ? { label: m[1], secret: m[2] } : { label: "Account " + (i + 1), secret: entry };
+  });
+}
+
+// Compares digests so the time taken says nothing about where two strings differ.
+async function sameSecret(a, b) {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all(
+    [a, b].map(async s => new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(String(s))))));
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+const ownerReply = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+});
+
+// Wrong passphrases and wrong recovery answers share one counter, so the two
+// doors cannot be tried in turn.
+async function guessesLocked(env, ip) {
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS totp_fails (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, ip TEXT)").run();
+  const hourAgo = new Date(Date.now() - 3600e3).toISOString();
+  const dayAgo = new Date(Date.now() - 86400e3).toISOString();
+  const fails = await env.DB.prepare(
+    "SELECT SUM(ip = ? AND ts > ?) AS mine, COUNT(*) AS total FROM totp_fails WHERE ts > ?")
+    .bind(ip, hourAgo, dayAgo).first();
+  return (fails.mine || 0) >= TOTP_FAILS_PER_IP_PER_HOUR || (fails.total || 0) >= TOTP_FAILS_PER_DAY;
+}
+
+function recordWrongGuess(env, ip) {
+  return env.DB.prepare("INSERT INTO totp_fails (ts, ip) VALUES (?, ?)")
+    .bind(new Date().toISOString(), ip).run();
+}
+
+async function handleTotp(request, env, url) {
+  const reply = ownerReply;
+  if (!isAdmin(env, adminKeys(request, url))) return reply({ ok: false, error: "Not signed in." }, 401);
+  const accounts = totpAccounts(env);
+  if (!accounts.length) return reply({ ok: false, error: "TOTP_SECRETS is not set." }, 503);
+  if (String(env.TOTP_KEY || "").length < TOTP_KEY_MIN) {
+    return reply({ ok: false, error: `Set a TOTP_KEY secret of at least ${TOTP_KEY_MIN} characters.` }, 503);
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP") || "";
+  if (await guessesLocked(env, ip)) return reply({ ok: false, error: "Too many wrong tries. Try again later." }, 429);
+
+  let body = {};
+  try { body = await request.json(); } catch (_) { /* treated as a wrong passphrase */ }
+  if (!(await sameSecret((body && body.key) || "", env.TOTP_KEY))) {
+    await recordWrongGuess(env, ip);
+    return reply({ ok: false, error: "Wrong passphrase." }, 403);
+  }
+
+  const now = Date.now() / 1000;
+  const codes = [];
+  for (const a of accounts) {
+    const period = a.period || 30;
+    try {
+      codes.push({ label: a.label, code: await totpCode(a.secret, now, a), remaining: period - (now % period) });
+    } catch (_) {
+      codes.push({ label: a.label, error: "This setup key is not valid base32." });
+    }
+  }
+  return reply({ ok: true, codes });
+}
+
+// ---------------------------------------------------------------------------
+// Recovery codes behind security questions (same card on /admin)
+// ---------------------------------------------------------------------------
+//
+// The way back in when the TOTP_KEY passphrase is forgotten. Every question
+// must be answered correctly in one go, and the reply never says which answer
+// was wrong. Answers people can look up (a birthday) are weak one at a time,
+// which is why at least two questions are required.
+
+const RECOVERY_MIN_QUESTIONS = 2;
+
+// Answers are compared without case, spaces or punctuation, so "1960-03-05"
+// and "1960 03 05" are the same answer.
+const plainAnswer = v => String(v == null ? "" : v).normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+// RECOVERY_QA holds one question per line (or separated by ";"), written as
+// "Question | answer".
+function recoveryQuestions(env) {
+  return String(env.RECOVERY_QA || "").split(/[\n;]+/).map(line => {
+    const cut = line.lastIndexOf("|");
+    return cut < 0 ? null : { q: line.slice(0, cut).trim(), a: plainAnswer(line.slice(cut + 1)) };
+  }).filter(x => x && x.q && x.a);
+}
+
+async function handleRecovery(request, env, url) {
+  if (!isAdmin(env, adminKeys(request, url))) return ownerReply({ ok: false, error: "Not signed in." }, 401);
+  const codes = String(env.RECOVERY_CODES || "").split(/[\s,;]+/).filter(Boolean).join("\n");
+  if (!codes) return ownerReply({ ok: false, error: "RECOVERY_CODES is not set." }, 503);
+  const qa = recoveryQuestions(env);
+  if (qa.length < RECOVERY_MIN_QUESTIONS) {
+    return ownerReply({ ok: false, error: `Set at least ${RECOVERY_MIN_QUESTIONS} questions in RECOVERY_QA.` }, 503);
+  }
+  const ip = request.headers.get("CF-Connecting-IP") || "";
+  if (await guessesLocked(env, ip)) return ownerReply({ ok: false, error: "Too many wrong tries. Try again later." }, 429);
+
+  let body = {};
+  try { body = await request.json(); } catch (_) { /* treated as wrong answers */ }
+  const given = Array.isArray(body && body.answers) ? body.answers : [];
+  const got = qa.map((_, i) => plainAnswer(given[i])).join("\n");
+  if (!(await sameSecret(got, qa.map(x => x.a).join("\n")))) {
+    await recordWrongGuess(env, ip);
+    return ownerReply({ ok: false, error: "At least one answer is wrong." }, 403);
+  }
+  return ownerReply({ ok: true, codes });
+}
+
+// The card on /admin. The passphrase and the answers stay in page memory only
+// (no cookie, no storage), so a reload locks everything again; each section
+// also locks itself after five minutes.
+const OWNER_CARD_STYLE = `<style>.otp{margin:0 0 1.5rem;padding:10px 14px;border:1px solid #ccc;background:#f7fafc;max-width:34rem}
+.otp input{font:inherit;padding:4px 6px;width:16rem}.otp button{font:inherit;padding:4px 12px;cursor:pointer}
+.otp-row{display:flex;align-items:center;gap:1rem;margin-top:8px}
+.otp-row .otp-code{font-size:24px;letter-spacing:2px;border:1px solid #14538F;background:#fff;color:#14538F}
+.otp-label{min-width:9rem}
+.otp-sec~.rec{margin-top:12px;padding-top:10px;border-top:1px solid #ccc}
+.rec label{display:block;margin-top:6px}.rec label input{display:block;margin-top:2px}
+.rec form button{margin-top:8px}.rec pre{font:16px/1.5 monospace;margin:8px 0}
+.otp label.otp-show{display:block;margin-top:6px;cursor:pointer}
+.otp label.otp-show input{display:inline;width:auto;margin:0 6px 0 0;vertical-align:middle}</style>`;
+
+const TOTP_SECTION = `<div class="otp-sec"><b>Authenticator</b>
+<form id="otp-form"><input type="password" id="otp-key" placeholder="code passphrase" autocomplete="off">
+<button>Show codes</button>
+<label class="otp-show"><input type="checkbox" id="otp-show">Show what I type</label></form>
+<div id="otp-codes"></div><div id="otp-msg"></div></div>
+<script>
+(function () {
+  var LOCK_AFTER_MS = 5 * 60 * 1000;
+  var form = document.getElementById("otp-form"), input = document.getElementById("otp-key");
+  var out = document.getElementById("otp-codes"), msg = document.getElementById("otp-msg");
+  var reveal = document.getElementById("otp-show");
+  var key = "", lockAt = 0, refetch = 0, tick = 0;
+
+  reveal.onchange = function () { input.type = reveal.checked ? "text" : "password"; };
+
+  function lock(text) {
+    key = "";
+    clearTimeout(refetch);
+    clearInterval(tick);
+    out.textContent = "";
+    form.hidden = false;
+    msg.textContent = text || "";
+  }
+
+  function show(codes) {
+    var soonest = 30;
+    out.textContent = "";
+    codes.forEach(function (c) {
+      var row = document.createElement("div"), label = document.createElement("span");
+      row.className = "otp-row";
+      label.className = "otp-label";
+      label.textContent = c.label;
+      row.appendChild(label);
+      if (c.error) {
+        row.appendChild(document.createTextNode(c.error));
+      } else {
+        var code = document.createElement("button"), left = document.createElement("span");
+        var half = Math.ceil(c.code.length / 2);
+        code.type = "button";
+        code.className = "otp-code";
+        code.title = "Copy";
+        code.textContent = c.code.slice(0, half) + " " + c.code.slice(half);
+        code.onclick = function () {
+          navigator.clipboard.writeText(c.code).then(function () { msg.textContent = "Copied " + c.label + "."; });
+        };
+        left.className = "otp-left";
+        left.setAttribute("data-until", Date.now() + c.remaining * 1000);
+        row.appendChild(code);
+        row.appendChild(left);
+        soonest = Math.min(soonest, c.remaining);
+      }
+      out.appendChild(row);
+    });
+    var stop = document.createElement("button");
+    stop.type = "button";
+    stop.textContent = "Lock";
+    stop.style.marginTop = "8px";
+    stop.onclick = function () { lock(""); };
+    out.appendChild(stop);
+    countdown();
+    clearInterval(tick);
+    tick = setInterval(countdown, 500);
+    clearTimeout(refetch);
+    refetch = setTimeout(load, soonest * 1000 + 300);
+  }
+
+  function countdown() {
+    Array.prototype.forEach.call(out.querySelectorAll(".otp-left"), function (el) {
+      var s = Math.max(0, Math.ceil((Number(el.getAttribute("data-until")) - Date.now()) / 1000));
+      el.textContent = "new code in " + s + " s";
+    });
+  }
+
+  function load() {
+    if (!key) return;
+    if (Date.now() > lockAt) return lock("Locked after five minutes.");
+    fetch("/totp", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: key })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      if (!key) return;
+      if (!data.ok) return lock(data.error || "Could not load codes.");
+      form.hidden = true;
+      show(data.codes);
+    }).catch(function () { lock("Could not reach the server."); });
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    key = input.value;
+    input.value = "";
+    reveal.checked = false;
+    input.type = "password";
+    msg.textContent = "";
+    lockAt = Date.now() + LOCK_AFTER_MS;
+    load();
+  });
+})();
+</script>`;
+
+const RECOVERY_SCRIPT = `<script>
+(function () {
+  var form = document.getElementById("rec-form"), out = document.getElementById("rec-codes");
+  var hideButton = document.getElementById("rec-hide"), msg = document.getElementById("rec-msg");
+  var reveal = document.getElementById("rec-show"), inputs = form.querySelectorAll(".rec-a");
+  var timer = 0;
+
+  function mask(shown) {
+    reveal.checked = shown;
+    Array.prototype.forEach.call(inputs, function (i) { i.type = shown ? "text" : "password"; });
+  }
+
+  reveal.onchange = function () { mask(reveal.checked); };
+
+  function close(text) {
+    clearTimeout(timer);
+    out.textContent = "";
+    out.hidden = true;
+    hideButton.hidden = true;
+    form.hidden = false;
+    msg.textContent = text || "";
+  }
+
+  hideButton.onclick = function () { close(""); };
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var answers = Array.prototype.map.call(inputs, function (i) { return i.value; });
+    Array.prototype.forEach.call(inputs, function (i) { i.value = ""; });
+    mask(false);
+    msg.textContent = "";
+    fetch("/recovery", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers: answers })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      if (!data.ok) return close(data.error || "Could not load the recovery codes.");
+      form.hidden = true;
+      out.textContent = data.codes;
+      out.hidden = false;
+      hideButton.hidden = false;
+      clearTimeout(timer);
+      timer = setTimeout(function () { close("Hidden after five minutes."); }, 5 * 60 * 1000);
+    }).catch(function () { close("Could not reach the server."); });
+  });
+})();
+</script>`;
+
+function recoverySection(env) {
+  if (!String(env.RECOVERY_CODES || "").trim()) return "";
+  const qa = recoveryQuestions(env);
+  if (qa.length < RECOVERY_MIN_QUESTIONS) {
+    return `<div class="rec"><b>Recovery codes</b>
+<p>Add at least ${RECOVERY_MIN_QUESTIONS} questions to the RECOVERY_QA secret to unlock them.</p></div>`;
+  }
+  const fields = qa.map(x => `<label>${esc(x.q)}<input type="password" class="rec-a" autocomplete="off"></label>`).join("");
+  return `<div class="rec"><b>Recovery codes</b>
+<form id="rec-form">${fields}<label class="otp-show"><input type="checkbox" id="rec-show">Show what I type</label>
+<button>Show recovery codes</button></form>
+<pre id="rec-codes" hidden></pre><button type="button" id="rec-hide" hidden>Hide</button><div id="rec-msg"></div></div>${RECOVERY_SCRIPT}`;
+}
+
+function ownerCard(env) {
+  const totp = totpAccounts(env).length ? TOTP_SECTION : "";
+  const recovery = recoverySection(env);
+  return totp || recovery ? `${OWNER_CARD_STYLE}<div class="otp">${totp}${recovery}</div>` : "";
 }
 
 // ---------------------------------------------------------------------------
@@ -698,6 +1078,14 @@ export default {
       return new Response(chinaPage(results), { headers: adminHeaders(env, keys) });
     }
 
+    if (url.pathname === "/totp" && request.method === "POST") {
+      return handleTotp(request, env, url);
+    }
+
+    if (url.pathname === "/recovery" && request.method === "POST") {
+      return handleRecovery(request, env, url);
+    }
+
     if (url.pathname === "/admin") {
       const keys = adminKeys(request, url);
       if (!isAdmin(env, keys)) return loginPage("Visitor log", "/admin");
@@ -714,7 +1102,7 @@ export default {
 table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}
 th{background:#edf3f7}</style>
 <h2>Visitor log — ${results.length} entries · <a href="https://yutianpang.com">yutianpang.com</a> · <a href="/china">China</a> · <a href="/inbox">Inbox</a></h2>
-<table><tr><th>Time (UTC)</th><th>IP</th><th>Country</th><th>Region</th><th>City</th><th>Network</th><th>User agent</th></tr>${rows}</table>`;
+${ownerCard(env)}<table><tr><th>Time (UTC)</th><th>IP</th><th>Country</th><th>Region</th><th>City</th><th>Network</th><th>User agent</th></tr>${rows}</table>`;
       return new Response(html, { headers: adminHeaders(env, keys) });
     }
 
