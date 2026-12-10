@@ -431,6 +431,8 @@
     height: auto;
     /* the figure's white paper takes on the page backdrop */
     mix-blend-mode: multiply;
+    /* faded so it sits behind the text instead of drawing the eye */
+    opacity: 0.2;
   }
 }
 
