@@ -41,9 +41,13 @@
 
 <div id="right">
   <section id="weather" class="panel" aria-label="Weather"></section>
+  <section id="ils" class="panel" hidden aria-label="Selected aircraft on the approach"></section>
   <section id="detail" class="panel" hidden aria-label="Selected aircraft"></section>
   <section id="audio" class="panel" hidden aria-label="ATC audio"></section>
 </div>
+
+<section id="tour" class="panel" hidden aria-label="Approach, step by step"></section>
+<section id="profile" class="panel" hidden aria-label="Approach profile and plan"></section>
 
 <nav id="controls" class="panel">
   <div class="seg" id="mode-seg" title="Camera">
@@ -66,6 +70,7 @@
     <button data-toggle="clouds" class="on" title="Cloud layers from the METAR (C)">Clouds</button>
     <button data-toggle="enlarge" class="on" title="Draw distant aircraft larger so they stay visible (E)">Enlarge</button>
     <button data-toggle="audio" title="ATC audio (A)">ATC</button>
+    <button data-toggle="approach" hidden title="The instrument approach to one runway: procedure, guidance, protected airspace and simulated flights (P)">Approach</button>
   </div>
   <div class="seg">
     <button id="btn-home" title="Reset the view (H)">Home</button>
@@ -101,6 +106,7 @@
     <li><b>Imagery elsewhere:</b> <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0.</li>
     <li><b>Elevation:</b> Terrain Tiles on AWS Open Data (Mapzen; USGS 3DEP, SRTM and other public sources).</li>
     <li><b>ATC audio:</b> streams from <a href="https://www.liveatc.net" target="_blank" rel="noopener">LiveATC.net</a> and its volunteer feeders.</li>
+    <li id="credit-approach" hidden><b>Approach view:</b> procedure legs from the FAA Coded Instrument Flight Procedures, runway and ILS data from FAA NASR, obstacles from the FAA Digital Obstacle File, all public. Simulated flights come from a research simulation and are marked as such. Not for navigation.</li>
     <li><b>Flight routes:</b> Virtual Radar Server standing data, CC0.</li>
     <li id="credit-flightaware" hidden><b>Flight status, when asked for:</b> <a href="https://www.flightaware.com" target="_blank" rel="noopener">FlightAware</a> AeroAPI.</li>
     <li><b>3D engine:</b> three.js, MIT licence. Distant aircraft are simple shapes generated in code with approximate airline colours.</li>

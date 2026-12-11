@@ -583,12 +583,13 @@ export class Traffic {
       // Nothing yet, or a moving aircraft whose last position is too old to extrapolate (out of
       // receiver range): better not drawn than frozen in mid-air.
       const lost = newest && newest.gs > 3 && T - newest.t > (newest.gnd ? 12000 : 24000);
-      if (!s.length || T < s[0].t || lost) {
+      if (!ac.script && (!s.length || T < s[0].t || lost)) {
         ac.obj.visible = false; ac.label.visible = false; ac.shadow.visible = false; ac.trail.visible = false;
         if (lost) { ac.shown = false; ac.ox = ac.oz = ac.oa = 0; ac.trailN = 0; }
         continue;
       }
-      const e = this.evaluate(ac, T, this.tmpA);
+      // A scripted aircraft (a simulated flight) says where it is itself; the rest are fitted to their reports.
+      const e = ac.script ? ac.script(this.tmpA) : this.evaluate(ac, T, this.tmpA);
       // Work off any correction as a modest change of speed, never as a jump.
       const off = Math.hypot(ac.ox, ac.oz);
       if (off > 0.01) {
@@ -803,7 +804,7 @@ export class Traffic {
     const now = Date.now();
     for (const ac of this.map.values()) {
       const s = ac.samples[ac.samples.length - 1];
-      if (!s) continue;
+      if (!s || ac.script) continue;
       const dist = Math.hypot(s.x, s.z);
       ac.distNm = dist / NM;
       const aglFt = (s.alt - this.fieldElev) / FT;

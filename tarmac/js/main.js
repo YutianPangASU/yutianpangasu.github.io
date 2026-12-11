@@ -11,6 +11,7 @@ import { Sky } from './sky.js';
 import { CameraRig } from './camera.js';
 import { AtcAudio } from './audio.js';
 import { createBackend, download } from './backend.js';
+import { initApproach } from './approach-ui.js';
 import { renderWeather, initList, renderList, renderDetail, renderClock, renderFeed, initFlightStatus, requestFlight, hideFlight } from './ui.js';
 
 // Code, name, latitude, longitude. The position puts the airport's pin on the globe.
@@ -94,6 +95,8 @@ async function boot() {
   // Buildings, pavement and roads are asked for at once, so they download while the terrain does
   // and not behind the hundreds of map tiles that follow.
   const early = { osm: backend.osm(icao), faa: backend.faa(icao), roads: backend.roads(icao) };
+  // The approach view exists only for airports with a data file (written by tools/approach_katl.py).
+  const approachData = fetch(`data/approach/${icao}.json`).then(r => (r.ok ? r.json() : null)).catch(() => null);
   const health = { gpu: '', built: 0, sharp: 0 };     // what the page reports about itself (hosted copy)
   for (const k in early) early[k].catch(() => {});
   $('airport-name').textContent = `${meta.name}${meta.iata ? ` (${meta.iata})` : ''}`;
@@ -141,7 +144,7 @@ async function boot() {
   const rig = new CameraRig({ camera, dom: canvas, terrain, traffic, fieldElev: meta.elev });
   rig.setTower({ x: 150, z: 150, y: terrain.heightAt(150, 150) + 50 });
   const audio = new AtcAudio({ icao, configured: (cfg.audio || {})[icao] });
-  let airport = null;
+  let airport = null, approachUi = null;
   const cockpit = new Cockpit();
 
   // From far enough out the airfield is a speck: a pin marks where it is on the globe.
@@ -235,6 +238,15 @@ async function boot() {
     traffic.net = new TaxiNet(osm);
     osmNote = '';
     health.built = Math.round(performance.now());
+    // The approach view measures the ground under its lights and aerials, so it waits for the field.
+    const data = await approachData;
+    if (data && data.v === 1) {
+      approachUi = initApproach({ data, scene, proj, terrain, traffic, rig, camera, onPick: hex => traffic.select(hex) });
+      toggles.approach.hidden = false;
+      toggles.approach.textContent = `Approach ${data.runway}`;
+      $('credit-approach').hidden = false;
+      if (/[?&]approach\b/.test(location.search)) applyToggle('approach', true);
+    }
   }
   // Until the buildings are in, the map takes only a few connections, so a slow line is not
   // shared out among tiles that can wait.
@@ -294,6 +306,7 @@ async function boot() {
     else if (name === 'overlay') { state.overlay = on; if (airport) airport.overlay.visible = on; }
     else if (name === 'clouds') { state.clouds = on; sky.cloudsOn = on; sky.clouds.visible = on; }
     else if (name === 'audio') audio.show(on);
+    else if (name === 'approach' && approachUi) approachUi.show(on);
   }
   for (const [name, b] of Object.entries(toggles)) {
     b.addEventListener('click', () => applyToggle(name, !b.classList.contains('on')));
@@ -368,6 +381,7 @@ async function boot() {
     else if (k === 'c') flip('clouds');
     else if (k === 'e') flip('enlarge');
     else if (k === 'a') flip('audio');
+    else if (k === 'p' && approachUi) flip('approach');
   });
 
   // The hosted build shares one small relay between all visitors, so a tab nobody is using stops asking.
@@ -419,6 +433,7 @@ async function boot() {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    if (approachUi) approachUi.update(dt, now);      // before the aircraft: it moves the simulated flights
     traffic.update(dt, camera);
     rig.update(dt);
     // Past this distance the haze has swallowed 99.9% of the ground's colour.
@@ -468,7 +483,7 @@ async function boot() {
   }
   requestAnimationFrame(frame);
 
-  window.tarmac = { scene, camera, renderer, terrain, traffic, rig, sky, meta, get airport() { return airport; }, get frames() { return frames; } };
+  window.tarmac = { scene, camera, renderer, terrain, traffic, rig, sky, meta, get airport() { return airport; }, get approach() { return approachUi; }, get frames() { return frames; } };
 }
 
 boot().catch(err => { console.error(err); fail(`Something went wrong while starting: ${err.message}`); });
