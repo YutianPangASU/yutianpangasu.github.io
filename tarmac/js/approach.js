@@ -10,6 +10,7 @@ import { glow } from './airport.js';
 // The two flight-path colours are checked to stay apart for colour-blind readers on the dark panels.
 export const COLORS = { path: '#e665b8', alt: '#5aa2ea', guide: '#7fe0b0', surface: '#5aa6ff', plain: '#f3eee4', amber: '#ffc061' };
 const GS_DOT = 0.35 * DEG;                 // one dot of glide path deviation
+const OVER = 20;                           // drawn after the cloud layers, so cloud never hides the procedure
 const ROLL_S = 42;                         // seconds a simulated flight is kept after touchdown
 const HEADWAY_S = 170;                     // spacing of the simulated flights
 const ft = m => m / FT;
@@ -60,6 +61,7 @@ export class Approach {
     this.on = false;
     this.shown = { route: true, path: true, guidance: false, surfaces: false, obstacles: false, equipment: false, missed: false, flights: true };
     this.tags = [];
+    this.bolds = [];
     this.simT = 900; this.rate = 1; this.paused = false;
     this.flights = new Map();
     this.passes = [];                                            // aircraft measured through the 1,000 ft gate
@@ -102,32 +104,56 @@ export class Approach {
     const g = new THREE.BufferGeometry().setFromPoints(pts);
     const l = segments ? new THREE.LineSegments(g, mat) : new THREE.Line(g, mat);
     l.frustumCulled = false;
-    l.renderOrder = 4;
+    l.renderOrder = OVER;
     return l;
   }
-  mesh(tris, mat, order = 3.5) {
+  mesh(tris, mat, order = OVER) {
     const g = new THREE.BufferGeometry().setFromPoints(tris);
     const m = new THREE.Mesh(g, mat);
     m.frustumCulled = false;
     m.renderOrder = order;
     return m;
   }
-  // A thin cross-shaped ribbon along a path, so a line keeps some body from any side.
-  // width: metres, or a function of the point's index for a ribbon that tapers.
-  ribbon(pts, width, mat) {
-    const tris = [], wd = typeof width === 'function' ? width : () => width;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1], wa = wd(i) / 2, wb = wd(i + 1) / 2;
-      const dir = b.clone().sub(a).normalize();
-      const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
-      const up = new THREE.Vector3(0, 1, 0);
-      for (const o of [side, up]) {
-        const a0 = a.clone().addScaledVector(o, -wa), a1 = a.clone().addScaledVector(o, wa);
-        const b0 = b.clone().addScaledVector(o, -wb), b1 = b.clone().addScaledVector(o, wb);
-        tris.push(a0, a1, b0, b0, a1, b1);
+  // A material for bold(): its strips are `px` pixels wide on the screen at any distance, and
+  // never thinner than `min` metres. Each vertex carries the direction in which it is widened.
+  boldMat(color, opacity, px, min = 0) {
+    const mat = this.fillMat(color, opacity), bend = mat.onBeforeCompile;
+    const u = { value: new THREE.Vector2(0, min / 2) };
+    this.bolds.push({ u, px });
+    mat.customProgramCacheKey = () => 'tarmac-globe-bold';
+    mat.onBeforeCompile = sh => {
+      bend(sh);
+      sh.uniforms.uBold = u;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 widen; uniform vec2 uBold;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += widen * max(uBold.y, uBold.x * distance(cameraPosition, position));');
+    };
+    return mat;
+  }
+  // Lines with body: each path (a list of points) becomes two crossed strips, so it shows from
+  // any side. A flat list of point pairs draws separate segments.
+  bold(paths, mat, pairs) {
+    if (pairs) { const list = []; for (let i = 0; i < paths.length; i += 2) list.push([paths[i], paths[i + 1]]); paths = list; }
+    else if (paths.length && paths[0].isVector3) paths = [paths];
+    const pos = [], wid = [], dir = new THREE.Vector3();
+    const put = (p, o, k) => { pos.push(p.x, p.y, p.z); wid.push(o.x * k, o.y * k, o.z * k); };
+    for (const pts of paths) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        dir.subVectors(b, a).normalize();
+        const flat = Math.hypot(dir.x, dir.z);
+        const side = flat > 0.05 ? new THREE.Vector3(-dir.z / flat, 0, dir.x / flat) : new THREE.Vector3(1, 0, 0);
+        const up = flat > 0.05 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+        for (const o of [side, up]) { put(a, o, -1); put(a, o, 1); put(b, o, -1); put(b, o, -1); put(a, o, 1); put(b, o, 1); }
       }
     }
-    return this.mesh(tris, mat);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('widen', new THREE.Float32BufferAttribute(wid, 3));
+    const m = new THREE.Mesh(g, mat);
+    m.frustumCulled = false;
+    m.renderOrder = OVER + 1;
+    return m;
   }
   tag(layer, pos, title, sub, far = 60000, cls = '') {
     const el = document.createElement('div');
@@ -194,12 +220,8 @@ export class Approach {
     const onGround = this.track.filter(p => p.D <= 0).map(p => new THREE.Vector3(p.x, this.terrain.heightAt(p.x, p.z) + 25, p.z));
     g.add(this.line(onGround, this.lineMat(COLORS.plain, 0.4)));
     const P = d.profiles || {};
-    if (P.dda) g.add(this.line(this.profilePath(P.dda), this.lineMat(COLORS.alt, 0.9)));
-    if (P.cda) {
-      const pts = this.profilePath(P.cda);
-      g.add(this.line(pts, this.lineMat(COLORS.path, 1)));
-      g.add(this.ribbon(pts.filter((_, i) => i % 6 === 0 || i === pts.length - 1), 26, this.fillMat(COLORS.path, 0.5)));
-    }
+    if (P.dda) g.add(this.bold(this.profilePath(P.dda), this.boldMat(COLORS.alt, 0.95, 2.4, 5)));
+    if (P.cda) g.add(this.bold(this.profilePath(P.cda), this.boldMat(COLORS.path, 0.95, 3.4, 6)));
     const posts = [], bars = [];
     for (const f of d.fixes) {
       if (f.role === 'Threshold' || f.D == null) continue;
@@ -218,7 +240,7 @@ export class Approach {
       const sub = [f.role, limit, f.spd ? `${f.spd} kt` : ''].filter(Boolean).join(' · ');
       this.tag('route', new THREE.Vector3(q.x, Math.max(top, (f.alt || 0) * FT) + 150, q.z), f.id, sub, 140000);
     }
-    g.add(this.line(posts, this.lineMat(COLORS.plain, 0.45), true), this.line(bars, this.lineMat(COLORS.plain, 0.95), true));
+    g.add(this.bold(posts, this.boldMat(COLORS.plain, 0.5, 1.5), true), this.bold(bars, this.boldMat(COLORS.plain, 1, 2.6), true));
     return g;
   }
 
@@ -227,15 +249,14 @@ export class Approach {
     const far = this.sFinal;
     for (let s = -this.gpi; s < far; s += 250) pts.push(this.at(s, 0, this.beam(s)));
     pts.push(this.at(far, 0, this.beam(far)));
-    // slender by the runway, wider far out where it would otherwise vanish
-    g.add(this.line(pts, this.lineMat(COLORS.path, 1)), this.ribbon(pts, i => 2.5 + i * 0.2, this.fillMat(COLORS.path, 0.75)));
+    g.add(this.bold(pts, this.boldMat(COLORS.path, 0.95, 3.4, 1.2)));
     const ticks = [];
     for (let n = 1; n * NM < far; n++) {
       const s = n * NM, w = 110 + s * 0.012, y = this.beam(s);
       ticks.push(this.at(s, -w, y), this.at(s, w, y));
       if (n % 2 === 0 && n <= 12) this.tag('path', this.at(s, w, y), `${n} NM`, `${num(Math.round(ft(y) / 10) * 10)} ft`, 28000, 'small');
     }
-    g.add(this.line(ticks, this.lineMat(COLORS.path, 0.9), true));
+    g.add(this.bold(ticks, this.boldMat(COLORS.path, 0.95, 2.2), true));
     // Frames one dot wide and one dot high where the approach is judged.
     const frames = [];
     const da = this.d.missed ? this.d.missed.da - this.d.thr.elev : 200;
@@ -246,7 +267,7 @@ export class Approach {
       for (let i = 0; i < 4; i++) frames.push(c[i], c[(i + 1) % 4]);
       this.tag('path', this.at(s, 0, y + v), title, sub, 16000, 'small');
     }
-    g.add(this.line(frames, this.lineMat(COLORS.plain, 0.95), true));
+    g.add(this.bold(frames, this.boldMat(COLORS.plain, 1, 2.2), true));
     return g;
   }
 
@@ -364,7 +385,7 @@ export class Approach {
       post(high, s, c, this.ground(s, c), top);
       this.tag('obstacles', this.at(s, c, top), `${ob.type}, ${num(ob.height)} ft`, 'controlling obstruction', 12000, 'small');
     }
-    g.add(this.line(plain, this.lineMat(COLORS.plain, 0.7), true), this.line(high, this.lineMat(COLORS.amber, 1), true));
+    g.add(this.bold(plain, this.boldMat(COLORS.plain, 0.75, 1.6), true), this.bold(high, this.boldMat(COLORS.amber, 1, 2.4), true));
     return g;
   }
 
@@ -437,9 +458,9 @@ export class Approach {
     const g = new THREE.Group(), m = this.d.missed;
     if (!m) return g;
     const pts = m.path.map(([lat, lon, a]) => new THREE.Vector3(this.proj.x(lon), a * FT, this.proj.z(lat)));
-    g.add(this.line(pts, this.lineMat(COLORS.amber, 1)), this.ribbon(pts.filter((_, i) => i % 2 === 0 || i === pts.length - 1), 18, this.fillMat(COLORS.amber, 0.55)));
+    g.add(this.bold(pts, this.boldMat(COLORS.amber, 0.95, 3.2, 4)));
     const hold = m.hold.map(([lat, lon]) => new THREE.Vector3(this.proj.x(lon), m.top * FT, this.proj.z(lat)));
-    g.add(this.line(hold, this.lineMat(COLORS.amber, 0.9)));
+    g.add(this.bold(hold, this.boldMat(COLORS.amber, 0.9, 2.2, 4)));
     const fx = this.proj.x(m.fix.lon), fz = this.proj.z(m.fix.lat);
     g.add(this.line([new THREE.Vector3(fx, this.terrain.heightAt(fx, fz), fz), new THREE.Vector3(fx, m.top * FT, fz)], this.lineMat(COLORS.plain, 0.4)));
     this.tag('missed', new THREE.Vector3(fx, m.top * FT, fz), m.fix.id, `hold at ${num(m.top)} ft`, 140000);
@@ -580,6 +601,9 @@ export class Approach {
     this.stepFlights(dt);
     const out = camera.position.length();
     this.group.visible = out < 300000;
+    // half a pixel, as an angle: strips are widened by this times their distance from the camera
+    const half = Math.tan(camera.fov * DEG / 2) / Math.max(300, window.innerHeight);
+    for (const b of this.bolds) b.u.value.x = b.px * half;
     for (const t of this.tags) t.o.visible = this.shown[t.layer] && this.group.visible && camera.position.distanceTo(t.o.position) < t.far;
     if (this.shown.equipment) {
       const now = performance.now() / 1000;

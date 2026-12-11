@@ -238,15 +238,6 @@ async function boot() {
     traffic.net = new TaxiNet(osm);
     osmNote = '';
     health.built = Math.round(performance.now());
-    // The approach view measures the ground under its lights and aerials, so it waits for the field.
-    const data = await approachData;
-    if (data && data.v === 1) {
-      approachUi = initApproach({ data, scene, proj, terrain, traffic, rig, camera, onPick: hex => traffic.select(hex) });
-      toggles.approach.hidden = false;
-      toggles.approach.textContent = `Approach ${data.runway}`;
-      $('credit-approach').hidden = false;
-      if (/[?&]approach\b/.test(location.search)) applyToggle('approach', true);
-    }
   }
   // Until the buildings are in, the map takes only a few connections, so a slow line is not
   // shared out among tiles that can wait.
@@ -313,6 +304,16 @@ async function boot() {
   }
   setToggle('overlay', state.overlay);
   audio.onHide = () => applyToggle('audio', false);
+  // The approach view needs only the ground heights around the field, which are in by now, so
+  // its button is there from the start and does not wait for the buildings.
+  approachData.then(data => {
+    if (!data || data.v !== 1) return;
+    approachUi = initApproach({ data, scene, proj, terrain, traffic, rig, camera, onPick: hex => traffic.select(hex) });
+    toggles.approach.hidden = false;
+    toggles.approach.textContent = `Approach ${data.runway}`;
+    $('credit-approach').hidden = false;
+    if (/[?&]approach\b/.test(location.search)) applyToggle('approach', true);
+  });
 
   $('btn-home').addEventListener('click', () => rig.home());
   $('btn-top').addEventListener('click', () => rig.top());

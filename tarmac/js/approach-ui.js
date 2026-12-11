@@ -37,7 +37,7 @@ function steps(ap) {
   const ob = d.obstruction;
   return [
     { tab: 'Arrival', title: `${d.star} arrival and the continuous descent`, layers: ['route', 'flights'],
-      cam: [5000, 30000, 27000], look: [32000, -15000, 1500],
+      cam: [20000, 56000, 20000], look: [22000, -16000, 2500],
       text: `The ${d.star} arrival feeds runway ${d.runway} from the north-west: ${upstream}. White bars mark the published heights; a tick shows the side that is allowed.${sim}` },
     { tab: 'Intercept', title: 'Turning onto the localizer', layers: ['route', 'path', 'guidance', 'flights'],
       cam: [19000, 9500, 6500], look: [31000, -1500, 1200],
