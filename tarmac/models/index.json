@@ -3,7 +3,7 @@
   "b738": {
    "name": "Boeing 737-800",
    "file": "b738.bin",
-   "bytes": 1282932,
+   "bytes": 1283040,
    "types": [
     "B738",
     "B737",
@@ -31,7 +31,7 @@
      "texture": "b738/b738-AAL.jpg"
     },
     "ACA": {
-     "texture": "b738/b738-ACA.jpg"
+     "texture": "b738/b738-made-ACA.jpg"
     },
     "AFR": {
      "texture": "b738/b738-AFR.jpg"
@@ -45,6 +45,12 @@
     "BAW": {
      "texture": "b738/b738-BA.jpg"
     },
+    "C-GAWS": {
+     "texture": "b738/b738-C-GAWS.jpg"
+    },
+    "C-GWSZ": {
+     "texture": "b738/b738-C-GWSZ.jpg"
+    },
     "CMP": {
      "texture": "b738/b738-CMP.jpg"
     },
@@ -56,6 +62,27 @@
     },
     "KLM": {
      "texture": "b738/b738-KLM.jpg"
+    },
+    "N3755D": {
+     "texture": "b738/b738-N3755D.jpg"
+    },
+    "N560AS": {
+     "texture": "b738/b738-N560AS.jpg"
+    },
+    "N76516": {
+     "texture": "b738/b738-N76516-3.jpg"
+    },
+    "N8642E": {
+     "texture": "b738/b738-N8642E.jpg"
+    },
+    "N905NN": {
+     "texture": "b738/b738-N905NN.jpg"
+    },
+    "N916NN": {
+     "texture": "b738/b738-N916NN.jpg"
+    },
+    "N917NN": {
+     "texture": "b738/b738-N917NN.jpg"
     },
     "SCX": {
      "texture": "b738/b738-SCX-2018.jpg"
@@ -73,27 +100,39 @@
    "liveryNames": {
     "default": "Blank Livery",
     "AAL": "American Airlines (2013)",
-    "ACA": "Air Canada (fictional)",
+    "ACA": "Air Canada (painted from the Airbus A321-200 livery)",
     "AFR": "Air France (fictional)",
     "AMX": "AeroMexico-DJK",
     "ASA": "Alaska Airlines (New Livery)",
     "BAW": "British Airways (comair)",
+    "C-GAWS": "WestJet (100th 737 NextGen)",
+    "C-GWSZ": "westJet magic",
     "CMP": "Copa Airlines",
     "DAL": "Delta Air Lines",
     "DLH": "Lufthansa (fictional)",
     "KLM": "KLM Royal Dutch Airlines",
+    "N3755D": "Delta Skyteam",
+    "N560AS": "Alaska Airlines (Spirit of the Islands)",
+    "N76516": "United Airlines (Star Alliance)",
+    "N8642E": "Southwest Airlines (Heart One)",
+    "N905NN": "American Airlines (Retro Livery)",
+    "N916NN": "American Airlines (Reno Air Heritage Livery)",
+    "N917NN": "American Airlines (Air Cal Heritage Livery)",
     "SCX": "Sun Country Airlines (2018)",
     "SWA": "Southwest Airlines (2014)",
     "UAL": "United Airlines",
     "WJA": "WestJet (with new winglets)"
    },
    "liveryRepos": {},
-   "liveryBytes": 1270919
+   "liveryBytes": 2098849,
+   "made": {
+    "ACA": "a321"
+   }
   },
   "a320": {
    "name": "Airbus A320-200",
    "file": "a320.bin",
-   "bytes": 816688,
+   "bytes": 816796,
    "types": [
     "A320"
    ],
@@ -115,7 +154,7 @@
      "texture": "a320/a320-AAL.jpg"
     },
     "ACA": {
-     "texture": "a320/a320-ACA.jpg"
+     "texture": "a320/a320-made-ACA.jpg"
     },
     "AFR": {
      "texture": "a320/a320-F-GFKY.jpg"
@@ -135,35 +174,94 @@
     "JBU": {
      "texture": "a320/a320-JBU-tartan.jpg"
     },
+    "N220FR": {
+     "texture": "a320/a320-N220FR.jpg"
+    },
+    "N221FR": {
+     "texture": "a320/a320-N221FR.jpg"
+    },
+    "N227FR": {
+     "texture": "a320/a320-N227FR.jpg"
+    },
+    "N475UA": {
+     "texture": "a320/a320-N475UA.jpg"
+    },
+    "N531JL": {
+     "texture": "a320/a320-N531JL.jpg"
+    },
+    "N569JB": {
+     "texture": "a320/a320-N569JB.jpg"
+    },
+    "N655JB": {
+     "texture": "a320/a320-N655JB.jpg"
+    },
+    "N764JB": {
+     "texture": "a320/a320-N764JB.jpg"
+    },
+    "N958JB": {
+     "texture": "a320/a320-N958JB.jpg"
+    },
     "NKS": {
      "texture": "a320/a320-NKS.jpg"
     },
     "UAL": {
      "texture": "a320/a320-UAL4.jpg"
+    },
+    "VOI": {
+     "texture": "a320/a320-made-VOI.jpg"
+    },
+    "EIN": {
+     "texture": "a320/a320-made-EIN.jpg"
+    },
+    "SWR": {
+     "texture": "a320/a320-made-SWR.jpg"
+    },
+    "AVA": {
+     "texture": "a320/a320-made-AVA.jpg"
     }
    },
    "liveryNames": {
     "default": "Blank Livery",
     "AAL": "American Airlines",
-    "ACA": "Air Canada",
+    "ACA": "Air Canada (painted from the Airbus A321-200 livery)",
     "AFR": "Air France (F-GFKY)",
     "BAW": "British Airways",
     "DAL": "Delta Air Lines",
     "DLH": "Lufthansa D-AIZA",
     "FFT": "Frontier Airlines (Yukon the Caribou)",
     "JBU": "JetBlue Airways (tartan tail)",
+    "N220FR": "Frontier Airlines (Finn the Tiger Shark)",
+    "N221FR": "Frontier Airlines (Bugsy the Tree Frog)",
+    "N227FR": "Frontier Airlines (Grizwald the Bear (2014))",
+    "N475UA": "United Airlines (Retro livery)",
+    "N531JL": "JetBlue (Blue Finest)",
+    "N569JB": "JetBlue (10th anniversary livery)",
+    "N655JB": "JetBlue (Blue 100)",
+    "N764JB": "JetBlue (What's Old is Blue Again)",
+    "N958JB": "JetBlue (Bluemanity)",
     "NKS": "Spirit Airlines",
-    "UAL": "United Airlines (2019)"
+    "UAL": "United Airlines (2019)",
+    "VOI": "VOI (painted from the Airbus A319-100 livery)",
+    "EIN": "EIN (painted from the Airbus A330-200 (General Electric) livery)",
+    "SWR": "SWR (painted from the Airbus A220-100 livery)",
+    "AVA": "AVA (painted from the Airbus A330-200 (Rolls-Royce) livery)"
    },
    "liveryRepos": {
     "UAL": "nav"
    },
-   "liveryBytes": 1038530
+   "liveryBytes": 1976598,
+   "made": {
+    "ACA": "a321",
+    "VOI": "a319",
+    "EIN": "a332ge",
+    "SWR": "bcs1",
+    "AVA": "a332rr"
+   }
   },
   "a319": {
    "name": "Airbus A319-100",
    "file": "a319.bin",
-   "bytes": 709436,
+   "bytes": 709508,
    "types": [
     "A319"
    ],
@@ -199,11 +297,35 @@
     "FFT": {
      "texture": "a320/a319-N901FR.jpg"
     },
+    "N742PS": {
+     "texture": "a320/a319-N742PS.jpg"
+    },
+    "N744P": {
+     "texture": "a320/a319-N744P.jpg"
+    },
+    "N745VJ": {
+     "texture": "a320/a319-N745VJ.jpg"
+    },
+    "N838AW": {
+     "texture": "a320/a319-N838AW.jpg"
+    },
+    "N905FR": {
+     "texture": "a320/a319-N905FR.jpg"
+    },
+    "N954FR": {
+     "texture": "a320/a319-N954FR.jpg"
+    },
     "NKS": {
      "texture": "a320/a319-NKS2.jpg"
     },
     "UAL": {
      "texture": "a320/a319-UAL2.jpg"
+    },
+    "VOI": {
+     "texture": "a320/a319-VOI.jpg"
+    },
+    "ACA": {
+     "texture": "a320/a319-made-ACA.jpg"
     }
    },
    "liveryNames": {
@@ -214,18 +336,29 @@
     "DAL": "Delta",
     "DLH": "Lufthansa (HD)",
     "FFT": "Frontier Airlines (Wally the Wolf)",
+    "N742PS": "American Airlines (PSA heritage livery)",
+    "N744P": "American Airlines (Piedmont heritage livery)",
+    "N745VJ": "American Airlines (Allegheny heritage livery)",
+    "N838AW": "American Airlines (America West Airlines heritage livery)",
+    "N905FR": "Frontier Airlines (Sherman the Seal)",
+    "N954FR": "Frontier Airlines (Mickey the Moose)",
     "NKS": "Spirit Airlines (N505NK)",
-    "UAL": "United Air Lines"
+    "UAL": "United Air Lines",
+    "VOI": "Volaris (N504VL)",
+    "ACA": "Air Canada (painted from the Airbus A321-200 livery)"
    },
    "liveryRepos": {
     "UAL": "nav"
    },
-   "liveryBytes": 782392
+   "liveryBytes": 1395254,
+   "made": {
+    "ACA": "a321"
+   }
   },
   "a321": {
    "name": "Airbus A321-200",
    "file": "a321.bin",
-   "bytes": 819632,
+   "bytes": 819644,
    "types": [
     "A321"
    ],
@@ -260,6 +393,27 @@
     },
     "JBU": {
      "texture": "a320/a321-jetBlue.jpg"
+    },
+    "N578UW": {
+     "texture": "a320/a321-N578UW.jpg"
+    },
+    "FFT": {
+     "texture": "a320/a321-made-FFT.jpg"
+    },
+    "NKS": {
+     "texture": "a320/a321-made-NKS.jpg"
+    },
+    "BAW": {
+     "texture": "a320/a321-made-BAW.jpg"
+    },
+    "IBE": {
+     "texture": "a320/a321-made-IBE.jpg"
+    },
+    "EIN": {
+     "texture": "a320/a321-made-EIN.jpg"
+    },
+    "THY": {
+     "texture": "a320/a321-made-THY.jpg"
     }
    },
    "liveryNames": {
@@ -269,12 +423,27 @@
     "AFR": "Air France",
     "DAL": "Delta Air Lines",
     "DLH": "Lufthansa",
-    "JBU": "JetBlue Airways"
+    "JBU": "JetBlue Airways",
+    "N578UW": "American Airlines (US Airways heritage livery)",
+    "FFT": "Frontier (painted from the Airbus A320-200 livery)",
+    "NKS": "Spirit (painted from the Airbus A320-200 livery)",
+    "BAW": "British Airways (painted from the Airbus A320-200 livery)",
+    "IBE": "IBE (painted from the Airbus A330-200 (General Electric) livery)",
+    "EIN": "EIN (painted from the Airbus A330-200 (General Electric) livery)",
+    "THY": "THY (painted from the Airbus A330-200 (General Electric) livery)"
    },
    "liveryRepos": {
     "DAL": "nav"
    },
-   "liveryBytes": 575206
+   "liveryBytes": 666845,
+   "made": {
+    "FFT": "a320",
+    "NKS": "a320",
+    "BAW": "a320",
+    "IBE": "a332ge",
+    "EIN": "a332ge",
+    "THY": "a332ge"
+   }
   },
   "a20n": {
    "name": "Airbus A320neo",
@@ -327,6 +496,18 @@
     },
     "UAL": {
      "texture": "a320/a20n-UAL4.jpg"
+    },
+    "VOI": {
+     "texture": "a320/a20n-made-VOI.jpg"
+    },
+    "TAP": {
+     "texture": "a320/a20n-made-TAP.jpg"
+    },
+    "SAS": {
+     "texture": "a320/a20n-made-SAS.jpg"
+    },
+    "AVA": {
+     "texture": "a320/a20n-made-AVA.jpg"
     }
    },
    "liveryNames": {
@@ -340,12 +521,22 @@
     "FFT": "Frontier Airlines (Yukon the Caribou)",
     "JBU": "JetBlue Airways (tartan tail)",
     "NKS": "Spirit Airlines",
-    "UAL": "United Airlines (2019)"
+    "UAL": "United Airlines (2019)",
+    "VOI": "VOI (painted from the Airbus A319-100 livery)",
+    "TAP": "TAP (painted from the Airbus A330-200 (Pratt & Whitney) livery)",
+    "SAS": "SAS (painted from the Airbus A330-300 (Rolls-Royce) livery)",
+    "AVA": "AVA (painted from the Airbus A330-200 (Rolls-Royce) livery)"
    },
    "liveryRepos": {
     "UAL": "nav"
    },
-   "liveryBytes": 1038429
+   "liveryBytes": 1038429,
+   "made": {
+    "VOI": "a319",
+    "TAP": "a332pw",
+    "SAS": "a333rr",
+    "AVA": "a332rr"
+   }
   },
   "a21n": {
    "name": "Airbus A321neo",
@@ -386,6 +577,45 @@
     },
     "JBU": {
      "texture": "a320/a21n-jetBlue.jpg"
+    },
+    "UAL": {
+     "texture": "a320/a21n-made-UAL.jpg"
+    },
+    "ASA": {
+     "texture": "a320/a21n-made-ASA.jpg"
+    },
+    "FFT": {
+     "texture": "a320/a21n-made-FFT.jpg"
+    },
+    "NKS": {
+     "texture": "a320/a21n-made-NKS.jpg"
+    },
+    "HAL": {
+     "texture": "a320/a21n-made-HAL.jpg"
+    },
+    "VOI": {
+     "texture": "a320/a21n-made-VOI.jpg"
+    },
+    "BAW": {
+     "texture": "a320/a21n-made-BAW.jpg"
+    },
+    "IBE": {
+     "texture": "a320/a21n-made-IBE.jpg"
+    },
+    "EIN": {
+     "texture": "a320/a21n-made-EIN.jpg"
+    },
+    "TAP": {
+     "texture": "a320/a21n-made-TAP.jpg"
+    },
+    "THY": {
+     "texture": "a320/a21n-made-THY.jpg"
+    },
+    "SAS": {
+     "texture": "a320/a21n-made-SAS.jpg"
+    },
+    "SWR": {
+     "texture": "a320/a21n-made-SWR.jpg"
     }
    },
    "liveryNames": {
@@ -395,13 +625,41 @@
     "AFR": "Air France",
     "DAL": "Delta Air Lines",
     "DLH": "Lufthansa D-AIOA",
-    "JBU": "JetBlue Airways"
+    "JBU": "JetBlue Airways",
+    "UAL": "United (painted from the Airbus A320-200 livery)",
+    "ASA": "Alaska (painted from the Boeing 737-800 livery)",
+    "FFT": "Frontier (painted from the Airbus A320-200 livery)",
+    "NKS": "Spirit (painted from the Airbus A320-200 livery)",
+    "HAL": "Hawaiian (painted from the Airbus A330-200 (Rolls-Royce) livery)",
+    "VOI": "VOI (painted from the Airbus A319-100 livery)",
+    "BAW": "British Airways (painted from the Airbus A320-200 livery)",
+    "IBE": "IBE (painted from the Airbus A330-200 (General Electric) livery)",
+    "EIN": "EIN (painted from the Airbus A330-200 (General Electric) livery)",
+    "TAP": "TAP (painted from the Airbus A330-200 (Pratt & Whitney) livery)",
+    "THY": "THY (painted from the Airbus A330-200 (General Electric) livery)",
+    "SAS": "SAS (painted from the Airbus A330-300 (Rolls-Royce) livery)",
+    "SWR": "SWR (painted from the Airbus A220-100 livery)"
    },
    "liveryRepos": {
     "AAL": "nav",
     "DAL": "nav"
    },
-   "liveryBytes": 503425
+   "liveryBytes": 503425,
+   "made": {
+    "UAL": "a320",
+    "ASA": "b738",
+    "FFT": "a320",
+    "NKS": "a320",
+    "HAL": "a332rr",
+    "VOI": "a319",
+    "BAW": "a320",
+    "IBE": "a332ge",
+    "EIN": "a332ge",
+    "TAP": "a332pw",
+    "THY": "a332ge",
+    "SAS": "a333rr",
+    "SWR": "bcs1"
+   }
   },
   "e170": {
    "name": "Embraer 170",
@@ -435,7 +693,10 @@
      "texture": "ejet/e170-Frontier.jpg"
     },
     "UAL": {
-     "texture": "ejet/e170-N640RW.jpg"
+     "texture": "ejet/e170-made-UAL.jpg"
+    },
+    "AAL": {
+     "texture": "ejet/e170-made-AAL.jpg"
     }
    },
    "liveryNames": {
@@ -444,10 +705,15 @@
     "BAW": "British Airways",
     "DAL": "Delta Connection",
     "FFT": "FRONTIER Airlines",
-    "UAL": "United Express"
+    "UAL": "United (painted from the Airbus A320-200 livery)",
+    "AAL": "American (painted from the Airbus A319-100 livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 294638
+   "liveryBytes": 294638,
+   "made": {
+    "AAL": "a319",
+    "UAL": "a320"
+   }
   },
   "e175": {
    "name": "Embraer 175",
@@ -471,28 +737,41 @@
      "texture": "ejet/e175-blank175.jpg"
     },
     "ACA": {
-     "texture": "ejet/e175-AirCanada.jpg"
+     "texture": "ejet/e175-made-ACA.jpg"
     },
     "DAL": {
      "texture": "ejet/e175-Delta.jpg"
     },
     "UAL": {
      "texture": "ejet/e175-UnitedExpress.jpg"
+    },
+    "AAL": {
+     "texture": "ejet/e175-made-AAL.jpg"
+    },
+    "ASA": {
+     "texture": "ejet/e175-made-ASA.jpg"
     }
    },
    "liveryNames": {
     "default": "Blank White Livery",
-    "ACA": "Air Canada",
+    "ACA": "Air Canada (painted from the Airbus A321-200 livery)",
     "DAL": "Delta Connection",
-    "UAL": "United Express"
+    "UAL": "United Express",
+    "AAL": "American (painted from the Airbus A319-100 livery)",
+    "ASA": "Alaska (painted from the Boeing 737-800 livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 190447
+   "liveryBytes": 190447,
+   "made": {
+    "AAL": "a319",
+    "ASA": "b738",
+    "ACA": "a321"
+   }
   },
   "e190": {
    "name": "Embraer 190",
    "file": "e190.bin",
-   "bytes": 749088,
+   "bytes": 749124,
    "types": [
     "E190",
     "E195"
@@ -510,7 +789,7 @@
      "texture": "ejet/e190-blank190.jpg"
     },
     "ACA": {
-     "texture": "ejet/e190-ACA.jpg"
+     "texture": "ejet/e190-made-ACA.jpg"
     },
     "AFR": {
      "texture": "ejet/e190-HOP.jpg"
@@ -523,18 +802,38 @@
     },
     "KLM": {
      "texture": "ejet/e190-KLC.jpg"
+    },
+    "N178JB": {
+     "texture": "ejet/e190-N178JB.jpg"
+    },
+    "N265JB": {
+     "texture": "ejet/e190-N265JB.jpg"
+    },
+    "N274JB": {
+     "texture": "ejet/e190-N274JB.jpg"
+    },
+    "AAL": {
+     "texture": "ejet/e190-made-AAL.jpg"
     }
    },
    "liveryNames": {
     "default": "Blank White Livery",
-    "ACA": "Air Canada",
+    "ACA": "Air Canada (painted from the Airbus A321-200 livery)",
     "AFR": "HOP! for Airfrance",
     "DLH": "Lufthansa CityLine (New)",
     "JBU": "JetBlue | \"Bluesmobile\" (N267JB)",
-    "KLM": "KLM Cityhopper (2014-Redesign)"
+    "KLM": "KLM Cityhopper (2014-Redesign)",
+    "N178JB": "JetBlue | \"It's A Blue Thing\" (N178JB)",
+    "N265JB": "JetBlue | \"Blue Streak\" (N265JB)",
+    "N274JB": "JetBlue | \"Good, Better, Blue\" (N274JB)",
+    "AAL": "American (painted from the Airbus A320-200 livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 289255
+   "liveryBytes": 447792,
+   "made": {
+    "AAL": "a320",
+    "ACA": "a321"
+   }
   },
   "crj7": {
    "name": "Bombardier CRJ700",
@@ -556,23 +855,32 @@
      "texture": "crj/crj7-CRJ700-Blank.jpg"
     },
     "AAL": {
-     "texture": "crj/crj7-EXK.jpg"
+     "texture": "crj/crj7-made-AAL.jpg"
     },
     "BAW": {
      "texture": "crj/crj7-DAN.jpg"
     },
     "UAL": {
-     "texture": "crj/crj7-ASH.jpg"
+     "texture": "crj/crj7-made-UAL.jpg"
+    },
+    "DAL": {
+     "texture": "crj/crj7-made-DAL.jpg"
     }
    },
    "liveryNames": {
     "default": "Blank",
-    "AAL": "American Eagle",
+    "AAL": "American (painted from the Airbus A319-100 livery)",
     "BAW": "British Airways Express/Maersk Air",
-    "UAL": "United Express/Mesa Airlines"
+    "UAL": "United (painted from the Airbus A320-200 livery)",
+    "DAL": "Delta (painted from the Bombardier CRJ900 livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 278562
+   "liveryBytes": 278562,
+   "made": {
+    "AAL": "a319",
+    "DAL": "crj9",
+    "UAL": "a320"
+   }
   },
   "crj9": {
    "name": "Bombardier CRJ900",
@@ -595,23 +903,31 @@
      "texture": "crj/crj9-CRJ900-Blank.jpg"
     },
     "ACA": {
-     "texture": "crj/crj9-JZA-3.jpg"
+     "texture": "crj/crj9-made-ACA.jpg"
     },
     "DAL": {
      "texture": "crj/crj9-SKW.jpg"
     },
     "SKW": {
      "texture": "crj/crj9-SKW.jpg"
+    },
+    "AAL": {
+     "texture": "crj/crj9-made-AAL.jpg"
     }
    },
    "liveryNames": {
     "default": "Blank",
-    "ACA": "Air Canada Jazz (Red)",
+    "ACA": "Air Canada (painted from the Airbus A321-200 livery)",
     "DAL": "Delta Connection/SkyWest Airlines",
-    "SKW": "Delta Connection/SkyWest Airlines"
+    "SKW": "Delta Connection/SkyWest Airlines",
+    "AAL": "American (painted from the Airbus A320-200 livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 189214
+   "liveryBytes": 189214,
+   "made": {
+    "AAL": "a320",
+    "ACA": "a321"
+   }
   },
   "b77w": {
    "name": "Boeing 777-300ER",
@@ -769,6 +1085,116 @@
      "fuselage7.texture": "b777/b77w-AFR9.jpg",
      "fuselage8.texture": "b777/b77w-AFR1rac.jpg",
      "texture": "b777/b77w-AFR2.jpg"
+    },
+    "UAL": {
+     "fuselage.texture": "b777/b77w-made-UAL-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-UAL-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-UAL-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-UAL-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-made-UAL-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b77w-made-UAL-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b77w-made-UAL-fuselage7texture.jpg",
+     "fuselage8.texture": "b777/b77w-made-UAL-fuselage8texture.jpg",
+     "texture": "b777/b77w-made-UAL.jpg"
+    },
+    "ACA": {
+     "fuselage.texture": "b777/b77w-made-ACA-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-ACA-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-ACA-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-ACA-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-made-ACA-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b77w-made-ACA-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b77w-made-ACA-fuselage7texture.jpg",
+     "fuselage8.texture": "b777/b77w-made-ACA-fuselage8texture.jpg",
+     "texture": "b777/b77w-made-ACA.jpg"
+    },
+    "SWR": {
+     "fuselage.texture": "b777/b77w-made-SWR-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-SWR-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-SWR-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-SWR-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-AFR6.jpg",
+     "fuselage6.texture": "b777/b77w-AFR8LAT.jpg",
+     "fuselage7.texture": "b777/b77w-AFR9.jpg",
+     "fuselage8.texture": "b777/b77w-AFR1rac.jpg",
+     "texture": "b777/b77w-AFR2.jpg"
+    },
+    "JAL": {
+     "fuselage.texture": "b777/b77w-made-JAL-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-JAL-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-JAL-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-JAL-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-made-JAL-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b77w-made-JAL-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b77w-AFR9.jpg",
+     "fuselage8.texture": "b777/b77w-made-JAL-fuselage8texture.jpg",
+     "texture": "b777/b77w-made-JAL.jpg"
+    },
+    "KAL": {
+     "fuselage.texture": "b777/b77w-made-KAL-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-KAL-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-KAL-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-KAL-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-made-KAL-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b77w-made-KAL-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b77w-AFR9.jpg",
+     "fuselage8.texture": "b777/b77w-made-KAL-fuselage8texture.jpg",
+     "texture": "b777/b77w-made-KAL.jpg"
+    },
+    "EVA": {
+     "fuselage.texture": "b777/b77w-made-EVA-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-EVA-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-EVA-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-EVA-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-made-EVA-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b77w-made-EVA-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b77w-made-EVA-fuselage7texture.jpg",
+     "fuselage8.texture": "b777/b77w-made-EVA-fuselage8texture.jpg",
+     "texture": "b777/b77w-made-EVA.jpg"
+    },
+    "CAL": {
+     "fuselage.texture": "b777/b77w-made-CAL-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-CAL-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-CAL-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-CAL-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-made-CAL-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b77w-made-CAL-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b77w-made-CAL-fuselage7texture.jpg",
+     "fuselage8.texture": "b777/b77w-made-CAL-fuselage8texture.jpg",
+     "texture": "b777/b77w-made-CAL.jpg"
+    },
+    "SIA": {
+     "fuselage.texture": "b777/b77w-made-SIA-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-SIA-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-SIA-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-SIA-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-made-SIA-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b77w-made-SIA-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b77w-AFR9.jpg",
+     "fuselage8.texture": "b777/b77w-made-SIA-fuselage8texture.jpg",
+     "texture": "b777/b77w-made-SIA.jpg"
+    },
+    "ANZ": {
+     "fuselage.texture": "b777/b77w-made-ANZ-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-ANZ-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-ANZ-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-ANZ-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-made-ANZ-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b77w-made-ANZ-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b77w-made-ANZ-fuselage7texture.jpg",
+     "fuselage8.texture": "b777/b77w-made-ANZ-fuselage8texture.jpg",
+     "texture": "b777/b77w-made-ANZ.jpg"
+    },
+    "PAL": {
+     "fuselage.texture": "b777/b77w-made-PAL-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b77w-made-PAL-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b77w-made-PAL-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b77w-made-PAL-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b77w-AFR6.jpg",
+     "fuselage6.texture": "b777/b77w-AFR8LAT.jpg",
+     "fuselage7.texture": "b777/b77w-AFR9.jpg",
+     "fuselage8.texture": "b777/b77w-AFR1rac.jpg",
+     "texture": "b777/b77w-made-PAL.jpg"
     }
    },
    "liveryNames": {
@@ -784,10 +1210,32 @@
     "QTR": "32 QUATAR",
     "TAM": "19 LATAM",
     "THY": "17 AIR Turkish",
-    "UAE": "06 EMIRATES"
+    "UAE": "06 EMIRATES",
+    "UAL": "United (painted from the Boeing 787-10 (GEnx) livery)",
+    "ACA": "Air Canada (painted from the Boeing 787-9 livery)",
+    "SWR": "SWR (painted from the Airbus A330-300 (Rolls-Royce) livery)",
+    "JAL": "Japan Airlines (painted from the Airbus A350-900 livery)",
+    "KAL": "KAL (painted from the Airbus A330-300 (Pratt & Whitney) livery)",
+    "EVA": "EVA (painted from the Boeing 787-10 (GEnx) livery)",
+    "CAL": "CAL (painted from the Airbus A350-900 livery)",
+    "SIA": "SIA (painted from the Airbus A350-900 livery)",
+    "ANZ": "Air New Zealand (painted from the Boeing 787-9 livery)",
+    "PAL": "PAL (painted from the Airbus A330-300 (General Electric) livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 2835241
+   "liveryBytes": 2835241,
+   "made": {
+    "UAL": "b78xx",
+    "ACA": "b789",
+    "SWR": "a333rr",
+    "JAL": "a359",
+    "KAL": "a333pw",
+    "EVA": "b78xx",
+    "CAL": "a359",
+    "SIA": "a359",
+    "ANZ": "b789",
+    "PAL": "a333ge"
+   }
   },
   "b772": {
    "name": "Boeing 777-200ER",
@@ -863,6 +1311,46 @@
      "fuselage6.texture": "b777/b772-AFR8emirates.jpg",
      "fuselage7.texture": "b777/b772-AFR9.jpg",
      "texture": "b777/b772-AFR2.jpg"
+    },
+    "UAL": {
+     "fuselage.texture": "b777/b772-made-UAL-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b772-made-UAL-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b772-made-UAL-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b772-made-UAL-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b772-made-UAL-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b772-made-UAL-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b772-made-UAL-fuselage7texture.jpg",
+     "texture": "b777/b772-made-UAL.jpg"
+    },
+    "ACA": {
+     "fuselage.texture": "b777/b772-made-ACA-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b772-made-ACA-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b772-made-ACA-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b772-made-ACA-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b772-made-ACA-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b772-made-ACA-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b772-made-ACA-fuselage7texture.jpg",
+     "texture": "b777/b772-made-ACA.jpg"
+    },
+    "CAL": {
+     "fuselage.texture": "b777/b772-made-CAL-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b772-made-CAL-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b772-AFR4blanc.jpg",
+     "fuselage3.texture": "b777/b772-made-CAL-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b772-made-CAL-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b772-made-CAL-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b772-AFR9.jpg",
+     "texture": "b777/b772-AFR2.jpg"
+    },
+    "ANZ": {
+     "fuselage.texture": "b777/b772-made-ANZ-fuselagetexture.jpg",
+     "fuselage1.texture": "b777/b772-made-ANZ-fuselage1texture.jpg",
+     "fuselage2.texture": "b777/b772-made-ANZ-fuselage2texture.jpg",
+     "fuselage3.texture": "b777/b772-made-ANZ-fuselage3texture.jpg",
+     "fuselage4.texture": "b777/b772-made-ANZ-fuselage4texture.jpg",
+     "fuselage6.texture": "b777/b772-made-ANZ-fuselage6texture.jpg",
+     "fuselage7.texture": "b777/b772-made-ANZ-fuselage7texture.jpg",
+     "texture": "b777/b772-made-ANZ.jpg"
     }
    },
    "liveryNames": {
@@ -871,10 +1359,20 @@
     "AFR": "01 AIR FRANCE",
     "BAW": "22 British Airways",
     "KLM": "04 KLM",
-    "UAE": "15 EMIRATES"
+    "UAE": "15 EMIRATES",
+    "UAL": "United (painted from the Boeing 787-9 (GEnx) livery)",
+    "ACA": "Air Canada (painted from the Boeing 787-9 livery)",
+    "CAL": "CAL (painted from the Airbus A330-300 (General Electric) livery)",
+    "ANZ": "Air New Zealand (painted from the Boeing 787-9 livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 1308813
+   "liveryBytes": 1308813,
+   "made": {
+    "UAL": "b789x",
+    "ACA": "b789",
+    "CAL": "a333ge",
+    "ANZ": "b789"
+   }
   },
   "b77f": {
    "name": "Boeing 777F",
@@ -922,7 +1420,7 @@
   "b752": {
    "name": "Boeing 757-200",
    "file": "b752.bin",
-   "bytes": 1313460,
+   "bytes": 1313496,
    "types": [
     "B752",
     "B753"
@@ -949,8 +1447,23 @@
     "ICE": {
      "texture": "b757/b752-ICE.jpg"
     },
+    "N174AA": {
+     "texture": "b757/b752-AAL2.jpg"
+    },
+    "N604AA": {
+     "texture": "b757/b752-AAL.jpg"
+    },
+    "N757AF": {
+     "texture": "b757/b752-N757AF.jpg"
+    },
     "UAL": {
      "texture": "b757/b752-UAL.jpg"
+    },
+    "FDX": {
+     "texture": "b757/b752-made-FDX.jpg"
+    },
+    "UPS": {
+     "texture": "b757/b752-made-UPS.jpg"
     }
    },
    "liveryNames": {
@@ -959,15 +1472,26 @@
     "BAW": "British Airways",
     "DAL": "Delta (N660DL)",
     "ICE": "Icelandair (TF-FIY)",
-    "UAL": "United (N549UA)"
+    "N174AA": "American Airlines (N174AA-new)",
+    "N604AA": "American Airlines (N604AA)",
+    "N757AF": "TRUMP N757AF",
+    "UAL": "United (N549UA)",
+    "FDX": "FedEx (painted from the Boeing 767-300 livery)",
+    "UPS": "UPS (painted from the Boeing 767-300 livery)"
    },
    "liveryRepos": {
     "AAL": "p2938",
     "DAL": "p2938",
     "ICE": "p2938",
+    "N174AA": "p2938",
+    "N604AA": "p2938",
     "UAL": "p2938"
    },
-   "liveryBytes": 469428
+   "liveryBytes": 718874,
+   "made": {
+    "FDX": "b763",
+    "UPS": "b763"
+   }
   },
   "b712": {
    "name": "Boeing 717-200",
@@ -990,16 +1514,23 @@
     },
     "DAL": {
      "texture": "b717/b712-DAL.jpg"
+    },
+    "HAL": {
+     "texture": "b717/b712-made-HAL.jpg"
     }
    },
    "liveryNames": {
     "default": "Plain white (made from the liveries below)",
-    "DAL": "Delta Air Lines"
+    "DAL": "Delta Air Lines",
+    "HAL": "Hawaiian (painted from the Airbus A330-200 (Rolls-Royce) livery)"
    },
    "liveryRepos": {
     "DAL": "nav"
    },
-   "liveryBytes": 88042
+   "liveryBytes": 88042,
+   "made": {
+    "HAL": "a332rr"
+   }
   },
   "bcs1": {
    "name": "Airbus A220-100",
@@ -1029,15 +1560,29 @@
     "SWR": {
      "texture": "cs/bcs1-swiss.jpg",
      "texture-engine": "cs/bcs1-engines-swiss.jpg"
+    },
+    "JBU": {
+     "texture": "cs/bcs1-made-JBU.jpg",
+     "texture-engine": "cs/bcs1-made-JBU-textureengine.jpg"
+    },
+    "ACA": {
+     "texture": "cs/bcs1-made-ACA.jpg",
+     "texture-engine": "cs/bcs1-made-ACA-textureengine.jpg"
     }
    },
    "liveryNames": {
     "default": "Plain white (made from the liveries below)",
     "DAL": "Delta Airlines",
-    "SWR": "Swiss International Airlines"
+    "SWR": "Swiss International Airlines",
+    "JBU": "JetBlue (painted from the Airbus A320-200 livery)",
+    "ACA": "Air Canada (painted from the Airbus A321-200 livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 208169
+   "liveryBytes": 208169,
+   "made": {
+    "JBU": "a320",
+    "ACA": "a321"
+   }
   },
   "b763": {
    "name": "Boeing 767-300",
@@ -1331,6 +1876,12 @@
     },
     "THA": {
      "texture": "a330/a333pw-THA.jpg"
+    },
+    "TAP": {
+     "texture": "a330/a333pw-made-TAP.jpg"
+    },
+    "EVA": {
+     "texture": "a330/a333pw-made-EVA.jpg"
     }
    },
    "liveryNames": {
@@ -1338,10 +1889,16 @@
     "AAR": "Asiana Airlines",
     "DAL": "Delta Airlines",
     "KAL": "Korean Airlines",
-    "THA": "Thai Airways Intl"
+    "THA": "Thai Airways Intl",
+    "TAP": "TAP (painted from the Airbus A330-200 (Pratt & Whitney) livery)",
+    "EVA": "EVA (painted from the Airbus A330-200 (General Electric) livery)"
    },
    "liveryRepos": {},
-   "liveryBytes": 273729
+   "liveryBytes": 273729,
+   "made": {
+    "TAP": "a332pw",
+    "EVA": "a332ge"
+   }
   },
   "a333rr": {
    "name": "Airbus A330-300 (Rolls-Royce)",
@@ -1533,6 +2090,27 @@
     },
     "THY": {
      "bodyWork.texture": "a350/a359-THY.jpg"
+    },
+    "BAW": {
+     "bodyWork.texture": "a350/a359-made-BAW-bodyWorktexture.jpg"
+    },
+    "VIR": {
+     "bodyWork.texture": "a350/a359-made-VIR-bodyWorktexture.jpg"
+    },
+    "IBE": {
+     "bodyWork.texture": "a350/a359-made-IBE-bodyWorktexture.jpg"
+    },
+    "ETD": {
+     "bodyWork.texture": "a350/a359-made-ETD-bodyWorktexture.jpg"
+    },
+    "SAS": {
+     "bodyWork.texture": "a350/a359-made-SAS-bodyWorktexture.jpg"
+    },
+    "PAL": {
+     "bodyWork.texture": "a350/a359-made-PAL-bodyWorktexture.jpg"
+    },
+    "AIC": {
+     "bodyWork.texture": "a350/a359-made-AIC-bodyWorktexture.jpg"
     }
    },
    "liveryNames": {
@@ -1548,7 +2126,14 @@
     "JAL": "JAL - Japan Airlines",
     "QTR": "QTR - Qatar Airways",
     "SIA": "SIA - Singapore Airlines",
-    "THY": "THY - Turkish Airlines"
+    "THY": "THY - Turkish Airlines",
+    "BAW": "British Airways (painted from the Boeing 787-9 livery)",
+    "VIR": "VIR (painted from the Airbus A330-300 (Rolls-Royce) livery)",
+    "IBE": "IBE (painted from the Airbus A330-300 (General Electric) livery)",
+    "ETD": "ETD (painted from the Boeing 787-10 (GEnx) livery)",
+    "SAS": "SAS (painted from the Airbus A330-300 (Rolls-Royce) livery)",
+    "PAL": "PAL (painted from the Airbus A330-300 (General Electric) livery)",
+    "AIC": "AIC (painted from the Boeing 777-300ER livery)"
    },
    "liveryRepos": {
     "AAR": "p2938",
@@ -1564,12 +2149,21 @@
     "SIA": "nav",
     "THY": "nav"
    },
-   "liveryBytes": 819891
+   "liveryBytes": 819891,
+   "made": {
+    "BAW": "b789",
+    "VIR": "a333rr",
+    "IBE": "a333ge",
+    "ETD": "b78xx",
+    "SAS": "a333rr",
+    "PAL": "a333ge",
+    "AIC": "b77w"
+   }
   },
   "b789x": {
    "name": "Boeing 787-9 (GEnx)",
    "file": "b789x.bin",
-   "bytes": 1501572,
+   "bytes": 1501584,
    "types": [
     "B789"
    ],
@@ -1594,6 +2188,10 @@
      "texture-engines": "b787f/b789x-KLM.jpg",
      "texture-fuselage": "b787f/b789x-KLM.jpg"
     },
+    "N38950": {
+     "texture-engines": "b787f/b789x-GEnx.jpg",
+     "texture-fuselage": "b787f/b789x-UAL.jpg"
+    },
     "THY": {
      "texture-engines": "b787f/b789x-GEnx.jpg",
      "texture-fuselage": "b787f/b789x-THY.jpg"
@@ -1601,19 +2199,83 @@
     "UAL": {
      "texture-engines": "b787f/b789x-UAL-2019.jpg",
      "texture-fuselage": "b787f/b789x-UAL-2019.jpg"
+    },
+    "ASA": {
+     "texture-engines": "b787f/b789x-made-ASA-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-ASA-texturefuselage.jpg"
+    },
+    "HAL": {
+     "texture-engines": "b787f/b789x-made-HAL-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-HAL-texturefuselage.jpg"
+    },
+    "WJA": {
+     "texture-engines": "b787f/b789x-made-WJA-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-WJA-texturefuselage.jpg"
+    },
+    "AMX": {
+     "texture-engines": "b787f/b789x-made-AMX-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-AMX-texturefuselage.jpg"
+    },
+    "VIR": {
+     "texture-engines": "b787f/b789x-made-VIR-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-VIR-texturefuselage.jpg"
+    },
+    "AFR": {
+     "texture-engines": "b787f/b789x-made-AFR-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-AFR-texturefuselage.jpg"
+    },
+    "QTR": {
+     "texture-engines": "b787f/b789x-made-QTR-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-QTR-texturefuselage.jpg"
+    },
+    "ETD": {
+     "texture-engines": "b787f/b789x-GEnx.jpg",
+     "texture-fuselage": "b787f/b789x-made-ETD-texturefuselage.jpg"
+    },
+    "KAL": {
+     "texture-engines": "b787f/b789x-made-KAL-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-KAL-texturefuselage.jpg"
+    },
+    "EVA": {
+     "texture-engines": "b787f/b789x-made-EVA-textureengines.jpg",
+     "texture-fuselage": "b787f/b789x-made-EVA-texturefuselage.jpg"
     }
    },
    "liveryNames": {
     "default": "Blank GEnx",
     "DLH": "DLH Lufthansa (D-ABPD)",
     "KLM": "KLM KLM Royal Dutch Airlines (PH-BHP)",
+    "N38950": "UAL United Airlines (N38950)",
     "THY": "THY Turkish Airlines (TC-LLG)",
-    "UAL": "UAL United Airlines (N29975)"
+    "UAL": "UAL United Airlines (N29975)",
+    "ASA": "Alaska (painted from the Boeing 737-800 livery)",
+    "HAL": "Hawaiian (painted from the Airbus A330-200 (Rolls-Royce) livery)",
+    "WJA": "WestJet (painted from the Boeing 737-800 livery)",
+    "AMX": "Aeromexico (painted from the Boeing 737-800 livery)",
+    "VIR": "VIR (painted from the Airbus A330-300 (Rolls-Royce) livery)",
+    "AFR": "Air France (painted from the Boeing 777-200ER livery)",
+    "QTR": "Qatar (painted from the Airbus A330-300 (General Electric) livery)",
+    "ETD": "ETD (painted from the Boeing 787-10 (GEnx) livery)",
+    "KAL": "KAL (painted from the Airbus A330-300 (Pratt & Whitney) livery)",
+    "EVA": "EVA (painted from the Boeing 787-10 (GEnx) livery)"
    },
    "liveryRepos": {
+    "N38950": "nav",
     "UAL": "nav"
    },
-   "liveryBytes": 377033
+   "liveryBytes": 446479,
+   "made": {
+    "ASA": "b738",
+    "HAL": "a332rr",
+    "WJA": "b738",
+    "AMX": "b738",
+    "VIR": "a333rr",
+    "AFR": "b772",
+    "QTR": "a333ge",
+    "ETD": "b78xx",
+    "KAL": "a333pw",
+    "EVA": "b78xx"
+   }
   },
   "b788x": {
    "name": "Boeing 787-8 (GEnx)",
@@ -1647,23 +2309,49 @@
     "UAL": {
      "texture-engines": "b787f/b788x-GEnx.jpg",
      "texture-fuselage": "b787f/b788x-UAL.jpg"
+    },
+    "AMX": {
+     "texture-engines": "b787f/b788x-made-AMX-textureengines.jpg",
+     "texture-fuselage": "b787f/b788x-made-AMX-texturefuselage.jpg"
+    },
+    "QTR": {
+     "texture-engines": "b787f/b788x-made-QTR-textureengines.jpg",
+     "texture-fuselage": "b787f/b788x-made-QTR-texturefuselage.jpg"
+    },
+    "AVA": {
+     "texture-engines": "b787f/b788x-made-AVA-textureengines.jpg",
+     "texture-fuselage": "b787f/b788x-made-AVA-texturefuselage.jpg"
+    },
+    "AIC": {
+     "texture-engines": "b787f/b788x-made-AIC-textureengines.jpg",
+     "texture-fuselage": "b787f/b788x-made-AIC-texturefuselage.jpg"
     }
    },
    "liveryNames": {
     "default": "Blank GEnx",
     "AAL": "AAL American Airlines (N800AN)",
     "ACA": "ACA Air Canada (C-GHPQ)",
-    "UAL": "UAL United Airlines (N20904)"
+    "UAL": "UAL United Airlines (N20904)",
+    "AMX": "Aeromexico (painted from the Boeing 737-800 livery)",
+    "QTR": "Qatar (painted from the Airbus A330-200 (General Electric) livery)",
+    "AVA": "AVA (painted from the Airbus A330-200 (Rolls-Royce) livery)",
+    "AIC": "AIC (painted from the Boeing 777-300ER livery)"
    },
    "liveryRepos": {
     "UAL": "nav"
    },
-   "liveryBytes": 316250
+   "liveryBytes": 316250,
+   "made": {
+    "AMX": "b738",
+    "QTR": "a332ge",
+    "AVA": "a332rr",
+    "AIC": "b77w"
+   }
   },
   "b78xx": {
    "name": "Boeing 787-10 (GEnx)",
    "file": "b78xx.bin",
-   "bytes": 1501328,
+   "bytes": 1501340,
    "types": [
     "B78X"
    ],
@@ -1692,9 +2380,17 @@
      "texture-engines": "b787f/b78xx-KLM.jpg",
      "texture-fuselage": "b787f/b78xx-KLM.jpg"
     },
+    "N14001": {
+     "texture-engines": "b787f/b78xx-GEnx.jpg",
+     "texture-fuselage": "b787f/b78xx-UAL.jpg"
+    },
     "UAL": {
      "texture-engines": "b787f/b78xx-UAL-2019.jpg",
      "texture-fuselage": "b787f/b78xx-UAL-2019.jpg"
+    },
+    "SIA": {
+     "texture-engines": "b787f/b78xx-made-SIA-textureengines.jpg",
+     "texture-fuselage": "b787f/b78xx-made-SIA-texturefuselage.jpg"
     }
    },
    "liveryNames": {
@@ -1702,12 +2398,18 @@
     "ETD": "ETD Etihad Airways (A6-BMA)",
     "EVA": "EVA EVA Air (B-17801)",
     "KLM": "KLM KLM Royal Dutch Airlines (PH-BKD)",
-    "UAL": "UAL United Airlines (N12010)"
+    "N14001": "UAL United Airlines (N14001)",
+    "UAL": "UAL United Airlines (N12010)",
+    "SIA": "SIA (painted from the Airbus A350-900 livery)"
    },
    "liveryRepos": {
+    "N14001": "nav",
     "UAL": "nav"
    },
-   "liveryBytes": 394544
+   "liveryBytes": 466623,
+   "made": {
+    "SIA": "a359"
+   }
   },
   "b789": {
    "name": "Boeing 787-9",
@@ -1957,5 +2659,168 @@
    "license": "GPL-2.0-or-later"
   }
  },
- "totalBytes": 46846204
+ "tails": {
+  "C-GAWS": {
+   "b738": "C-GAWS"
+  },
+  "C-GWSZ": {
+   "b738": "C-GWSZ"
+  },
+  "N3755D": {
+   "b738": "N3755D"
+  },
+  "N560AS": {
+   "b738": "N560AS"
+  },
+  "N76516": {
+   "b738": "N76516"
+  },
+  "N8642E": {
+   "b738": "N8642E"
+  },
+  "N905NN": {
+   "b738": "N905NN"
+  },
+  "N916NN": {
+   "b738": "N916NN"
+  },
+  "N917NN": {
+   "b738": "N917NN"
+  },
+  "F-GFKY": {
+   "a320": "AFR",
+   "a20n": "AFR"
+  },
+  "D-AIZA": {
+   "a320": "DLH",
+   "a20n": "DLH"
+  },
+  "N220FR": {
+   "a320": "N220FR"
+  },
+  "N221FR": {
+   "a320": "N221FR"
+  },
+  "N227FR": {
+   "a320": "N227FR"
+  },
+  "N475UA": {
+   "a320": "N475UA"
+  },
+  "N531JL": {
+   "a320": "N531JL"
+  },
+  "N569JB": {
+   "a320": "N569JB"
+  },
+  "N655JB": {
+   "a320": "N655JB"
+  },
+  "N764JB": {
+   "a320": "N764JB"
+  },
+  "N958JB": {
+   "a320": "N958JB"
+  },
+  "G-DBCK": {
+   "a319": "BAW"
+  },
+  "N742PS": {
+   "a319": "N742PS"
+  },
+  "N744P": {
+   "a319": "N744P"
+  },
+  "N745VJ": {
+   "a319": "N745VJ"
+  },
+  "N838AW": {
+   "a319": "N838AW"
+  },
+  "N905FR": {
+   "a319": "N905FR"
+  },
+  "N954FR": {
+   "a319": "N954FR"
+  },
+  "N505NK": {
+   "a319": "NKS"
+  },
+  "N504VL": {
+   "a319": "VOI"
+  },
+  "N578UW": {
+   "a321": "N578UW"
+  },
+  "D-AIOA": {
+   "a21n": "DLH"
+  },
+  "N267JB": {
+   "e190": "JBU"
+  },
+  "N178JB": {
+   "e190": "N178JB"
+  },
+  "N265JB": {
+   "e190": "N265JB"
+  },
+  "N274JB": {
+   "e190": "N274JB"
+  },
+  "N185AN": {
+   "b752": "AAL"
+  },
+  "N660DL": {
+   "b752": "DAL"
+  },
+  "TF-FIY": {
+   "b752": "ICE"
+  },
+  "N174AA": {
+   "b752": "N174AA"
+  },
+  "N604AA": {
+   "b752": "N604AA"
+  },
+  "N757AF": {
+   "b752": "N757AF"
+  },
+  "N549UA": {
+   "b752": "UAL"
+  },
+  "D-ABPD": {
+   "b789x": "DLH"
+  },
+  "PH-BHP": {
+   "b789x": "KLM"
+  },
+  "N38950": {
+   "b789x": "N38950"
+  },
+  "TC-LLG": {
+   "b789x": "THY"
+  },
+  "N29975": {
+   "b789x": "UAL"
+  },
+  "N800AN": {
+   "b788x": "AAL"
+  },
+  "C-GHPQ": {
+   "b788x": "ACA"
+  },
+  "N20904": {
+   "b788x": "UAL"
+  },
+  "PH-BKD": {
+   "b78xx": "KLM"
+  },
+  "N14001": {
+   "b78xx": "N14001"
+  },
+  "N12010": {
+   "b78xx": "UAL"
+  }
+ },
+ "totalBytes": 63961735
 }

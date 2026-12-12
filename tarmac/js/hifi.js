@@ -24,17 +24,29 @@ const HOUSE_PAINT = true;
 const PAINTED_AS = { ENY: 'AAL', JIA: 'AAL', PDT: 'AAL', EDV: 'DAL', ASH: 'UAL', GJS: 'UAL', QXE: 'ASA', ROU: 'ACA', JZA: 'ACA' };
 
 // SkyWest and Republic fly for several majors under one callsign, so the callsign cannot say whose
-// colours an aircraft wears. The registered owner in the feed often can: the majors own many of the
-// regional jets flown for them. Without such a hint these two get house paint.
+// colours an aircraft wears. The backend learns it for each registration from the routes the
+// aircraft flies (`brand`, see server.py); failing that, the registered owner often says (the
+// majors own many of the regional jets flown for them). Without either these two get house paint.
 const FEEDERS = new Set(['SKW', 'RPA']);
 const OWNER_HINTS = [[/\bUNITED AIR/, 'UAL'], [/\bAMERICAN AIRLINES/, 'AAL'], [/\bDELTA AIR/, 'DAL'], [/\bALASKA AIR/, 'ASA']];
 
 function paintedAs(code, info) {
   if (PAINTED_AS[code]) return PAINTED_AS[code];
+  // Hawaiian's aircraft (registered N...HA) fly under Alaska's callsign since the merger and keep
+  // Hawaiian's colours, except the 787s, which went to Alaska's long-haul flying in Alaska's.
+  if (code === 'ASA' && /^N\d{3}HA$/.test(regOf(info)) && (info.t || '').toUpperCase() !== 'B789') return 'HAL';
   if (!FEEDERS.has(code)) return null;
+  if (info.brand) return info.brand;
   const owner = String(info.ownOp || '').toUpperCase();
   const hit = OWNER_HINTS.find(([rx]) => rx.test(owner));
   return hit ? hit[1] : null;
+}
+
+// Are all pictures of a livery loaded? With `fetch`, starts loading those that are not.
+function liveryLoaded(files, fetch) {
+  let ok = true;
+  for (const f of Object.values(files)) if ((fetch ? wantTexture(f) : textures.get(f) || {}).state !== 2) ok = false;
+  return ok;
 }
 
 function loadIndex() {
@@ -63,6 +75,19 @@ export function hifiFor(info) {
   }
   const liveries = index.airframes[id].liveries || {};
   if (!liveries[livery]) return null;                    // some airframes have no neutral paint at all
+  // A livery painted for this very aircraft (a heritage jet, a named one): the airline's standard
+  // paint goes on first, then the aircraft's own once its pictures have come in after it.
+  const reg = regOf(info);
+  const own = reg && index.tails && index.tails[reg];
+  if (own) {
+    for (const o of options) {
+      const files = own[o] && (index.airframes[o].liveries || {})[own[o]];
+      if (!files) continue;
+      if (!liveryLoaded(liveries[livery], false)) break; // standard paint first (and only near the camera)
+      if (liveryLoaded(files, true)) return { id: o, livery: own[o], tint: null, title: null, files, own: true, key: `${o}|${own[o]}|||${reg}` };
+      break;
+    }
+  }
   // House paint takes the colour of the airline whose brand the aircraft flies under, when that is known.
   const house = livery === 'default' ? liveryFor(brand && FEEDERS.has(code) ? { flight: `${brand}0`, hex: info.hex } : info) : null;
   const tint = house && house.name && HOUSE_PAINT ? house.tail : null;

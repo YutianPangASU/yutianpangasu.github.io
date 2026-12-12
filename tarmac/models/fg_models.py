@@ -19,8 +19,11 @@ FG_STATS=30 in the environment makes `build` list the heaviest objects.
 
 Output in web/models/ (all of it derived from the upstream aircraft, so GPL like them):
     <id>.bin             "TMDL" + uint32 header length + JSON header + one binary buffer, read by web/js/hifi.js
-    <family>/*.jpg       textures, downsized; one set of livery pictures per airline
-    index.json           airframes, the ICAO types each serves, liveries by airline, file sizes, sources
+    <family>/*.jpg       textures, downsized; one set of livery pictures per airline, plus liveries painted
+                         for one real aircraft (TAILS) and, as <id>-made-<airline>.jpg, liveries carried over
+                         from another airframe by tools/fleet_paint.py
+    index.json           airframes, the ICAO types each serves, liveries by airline, `tails` (registration ->
+                         airframe -> livery), file sizes, sources
     README.md, licenses/ credits and the upstream licence files, which must be published with the models
 
 Axes: FlightGear has x aft, y right, z up; the output has x right, y up, z aft (nose toward -z), in
@@ -442,6 +445,51 @@ REG_LEFT = {'b752': ['ICE'], 'a332rr': ['TSC', 'CES', 'ETD'], 'a332ge': ['IBE', 
             'a359': ['AAR', 'FIN'], 'b78xx': ['ETD', 'KLM'], 'b789': ['JAL'], 'b77w': ['AIC', 'ETD']}
 for _aid, _left in REG_LEFT.items():
     AIRFRAMES[_aid]['liveries']['reg_left'] = _left
+
+# Liveries upstream painted for one real aircraft, mostly special schemes (heritage jets, named
+# aircraft, alliance colours): {airframe: {registration: livery}}. The viewer gives such a livery
+# to the aircraft with that registration and to no other; it keeps its painted registration. Left
+# out: aircraft since repainted (United's tulip N640RW and N502MJ, the old American Eagle N515AE,
+# Continental's Eco-Skies N76516), retired or written off (N106US, N944UW), and schemes of airlines
+# that do not fly to the US airports in Tarmac.
+TAILS = {
+    'b738': {'N3755D': 'N3755D', 'N560AS': 'N560AS', 'N76516': 'N76516-3', 'N8642E': 'N8642E', 'N905NN': 'N905NN',
+             'N916NN': 'N916NN', 'N917NN': 'N917NN', 'C-GAWS': 'C-GAWS', 'C-GWSZ': 'C-GWSZ'},
+    'a319': {'N742PS': 'CFM/BROKEN/N742PS', 'N744P': 'CFM/BROKEN/N744P', 'N745VJ': 'CFM/BROKEN/N745VJ',
+             'N838AW': 'IAE/BROKEN/N838AW', 'N905FR': 'CFM/N905FR', 'N954FR': 'CFM/N954FR'},
+    'a320': {'N220FR': 'CFM/BROKEN/N220FR', 'N221FR': 'CFM/BROKEN/N221FR', 'N227FR': 'CFM/BROKEN/N227FR',
+             'N531JL': 'IAE/BROKEN/N531JL', 'N764JB': 'IAE/BROKEN/N764JB', 'N475UA': 'IAE/N475UA', 'N569JB': 'IAE/N569JB',
+             'N655JB': 'IAE/N655JB', 'N958JB': 'IAE/N958JB'},
+    'a321': {'N578UW': 'IAE/N578UW'},
+    'e190': {'N178JB': 'N178JB', 'N265JB': 'N265JB', 'N274JB': 'N274JB'},
+    'b752': {'N604AA': 'p2938:757/757-200/AAL', 'N174AA': 'p2938:757/757-200/AAL2', 'N757AF': 'N757AF'},
+    'b789x': {'N38950': 'nav:787/Liveries-9/GEnx/UAL'},
+    'b78xx': {'N14001': 'nav:787/Liveries-10/GEnx/UAL'},
+}
+for _aid, _tails in TAILS.items():
+    _lv = AIRFRAMES[_aid]['liveries']
+    _lv['map'] = {**_lv['map'], **_tails}
+    _lv['reg_left'] = list(_lv.get('reg_left', [])) + list(_tails)
+# Volaris: its one upstream livery, for the standard paint (tools/fleet_paint.py carries it to the A320s).
+AIRFRAMES['a319']['liveries']['map']['VOI'] = 'IAE/VOI'
+REG_RX = re.compile(r'\b(N[1-9]\d{0,4}[A-Z]{0,2}|C-[FG][A-Z]{3}|[A-Z]-[A-Z]{4}|[A-Z]{2}-[A-Z]{3})\b')
+
+
+def tail_index(airframes):
+    """{registration: {airframe: livery}}: the TAILS liveries, and airline liveries whose name says
+    which aircraft they were painted for."""
+    out = {}
+    for aid, a in airframes.items():
+        for lid, name in a.get('liveryNames', {}).items():
+            if lid not in a.get('liveries', {}):
+                continue
+            if REG_RX.fullmatch(lid):
+                out.setdefault(lid, {})[aid] = lid
+                continue
+            m = REG_RX.search(name)
+            if m and lid != 'default':
+                out.setdefault(m.group(1), {}).setdefault(aid, lid)
+    return out
 
 
 # ---------------------------------------------------------------- AC3D
@@ -1647,6 +1695,10 @@ def write_notices(out, src, index):
          'each airframe (exterior only, gear down, flaps up, doors closed; textures downsized to JPEG). It also paints '
          'over the registration that many liveries carry, so that the viewer can write each aircraft\'s own; a copy of '
          'the converter is published next to these files.',
+         '- **Liveries carried between airframes:** where an airline has no upstream livery for an airframe it flies, '
+         '`tools/fleet_paint.py` (also published next to these files) paints one by carrying the airline\'s upstream '
+         'livery over from another airframe: the files named `*-made-*.jpg`, which `index.json` lists under `made` with '
+         'the airframe they were taken from. They are derived from that livery and the target airframe\'s neutral one.',
          '- **No warranty.** Not for navigation or any operational use.',
          '- Airline names and logos on the liveries are trademarks of their owners and appear only because the '
          'upstream liveries depict real aircraft. No affiliation or endorsement is implied.', '',
@@ -1731,13 +1783,24 @@ def cmd_build(args):
     index['sources'] = {k: {'url': r['url'], 'commit': r['commit'], 'license': r.get('spdx', 'GPL-2.0-or-later')} for k, r in REPOS.items()
                         if any(a['repo'] == k or k in a.get('liveryRepos', {}).values() for a in index['airframes'].values())}
     write_notices(out, args.src, index)
+    with open(idx_path, 'w') as f:
+        json.dump(index, f, indent=1)
+    # Every airline's standard paint on every airframe it flies, where upstream has none
+    # (tools/fleet_paint.py), then which aircraft wear a livery of their own.
+    import fleet_paint
+    fleet_paint.OUT = out
+    print('standard airline paint made from other airframes:')
+    fleet_paint.run()
+    with open(idx_path) as f:
+        index = json.load(f)
+    index['tails'] = tail_index(index['airframes'])
     total = 0
     for root, _, files in os.walk(out):
         total += sum(os.path.getsize(os.path.join(root, f)) for f in files)
     index['totalBytes'] = total
     with open(idx_path, 'w') as f:
         json.dump(index, f, indent=1)
-    print(f'total {total / 1e6:.1f} MB in {out}')
+    print(f'{len(index["tails"])} aircraft with a livery of their own; total {total / 1e6:.1f} MB in {out}')
 
 
 def cmd_fetch(args):
