@@ -10,7 +10,8 @@ import { TaxiNet } from './taxinet.js';
 import { Sky } from './sky.js';
 import { CameraRig } from './camera.js';
 import { AtcAudio } from './audio.js';
-import { createBackend, download } from './backend.js';
+import { createBackend, download, lineMbit } from './backend.js';
+import { setAirframeLoads } from './hifi.js';
 import { initApproach } from './approach-ui.js';
 import { renderWeather, initList, renderList, renderDetail, renderClock, renderFeed, initFlightStatus, requestFlight, hideFlight } from './ui.js';
 
@@ -97,7 +98,7 @@ async function boot() {
   const early = { osm: backend.osm(icao), faa: backend.faa(icao), roads: backend.roads(icao) };
   // The approach view exists only for airports with a data file (written by tools/approach_katl.py).
   const approachData = fetch(`data/approach/${icao}.json`).then(r => (r.ok ? r.json() : null)).catch(() => null);
-  const health = { gpu: '', built: 0, sharp: 0 };     // what the page reports about itself (hosted copy)
+  const health = { gpu: '', built: 0, sharp: 0, line: 0 };   // what the page reports about itself (hosted copy)
   for (const k in early) early[k].catch(() => {});
   $('airport-name').textContent = `${meta.name}${meta.iata ? ` (${meta.iata})` : ''}`;
   if (swim.has(icao)) $('airport-name').insertAdjacentHTML('beforeend', '<span class="chip" title="Surface radar and terminal tracks from the FAA SWIM feed">FAA SWIM</span>');
@@ -133,14 +134,23 @@ async function boot() {
   // ------------------------------------------------------------ world
   const proj = new Projection(meta.lat, meta.lon);
   const us = meta.country === 'US';
+  // On a slow line (the page was made for several Mbit/s) the airport comes before everything
+  // else, and the rest is lighter: ground heights one level coarser (points about 15 m apart
+  // instead of 8, 40% of the download), at most 8 detailed aircraft, their models two at a time.
+  const line = backend.hosted ? lineMbit() : 0;
+  const light = line > 0 && line < 2.5;
+  health.line = Math.round(line * 1000);
   const terrain = new Terrain({ scene, proj, baseElev: meta.elev, imagery: backend.imagery(us), demUrl: backend.demUrl,
-    maxAnisotropy: renderer.capabilities.getMaxAnisotropy() });
+    maxAnisotropy: renderer.capabilities.getMaxAnisotropy(), demMaxZ: light ? 13 : 14 });
+  if (light) { terrain.othersWhileField = 1; setAirframeLoads(2); }
 
   loadingText('Loading terrain…');
-  await Promise.race([terrain.preloadDem(5600), new Promise(r => setTimeout(r, 12000))]);
+  const demReady = terrain.preloadDem(5600);
+  await Promise.race([demReady, new Promise(r => setTimeout(r, 12000))]);
 
   const sky = new Sky({ scene, lat: meta.lat, lon: meta.lon, fieldElev: meta.elev });
   const traffic = new Traffic({ scene, proj, terrain, icao, fieldElev: meta.elev, geoid: meta.geoid, backend });
+  if (light) { traffic.hifiMax = 8; traffic.routeHold = true; }
   const rig = new CameraRig({ camera, dom: canvas, terrain, traffic, fieldElev: meta.elev });
   rig.setTower({ x: 150, z: 150, y: terrain.heightAt(150, 150) + 50 });
   const audio = new AtcAudio({ icao, configured: (cfg.audio || {})[icao] });
@@ -203,6 +213,15 @@ async function boot() {
 
   // Buildings and airfield detail arrive after the first frame; the first request for an airport can take a minute.
   let osmNote = 'Loading buildings from OpenStreetMap…';
+  // When the airport's own files are in (or have failed for good): what was held back may follow.
+  let groundAt = 0;
+  const groundIn = () => {
+    if (groundAt) return;
+    groundAt = performance.now();
+    terrain.limit = Infinity;
+    traffic.routeHold = false;
+    traffic.pumpRoutes();
+  };
   $('tiles-status').textContent = osmNote;
   // Streets and highways around the airfield, drawn from map data. Optional: without them the
   // aerial photograph is all there is, as before.
@@ -218,13 +237,14 @@ async function boot() {
     let osm;
     try { osm = await (attempt ? backend.osm(icao) : early.osm); } catch {
       if (attempt < 6) { osmNote = 'OpenStreetMap is busy, retrying…'; setTimeout(() => loadOsm(attempt + 1), attempt ? 15000 : 3000); }
-      else { osmNote = 'Buildings unavailable (OpenStreetMap did not answer).'; terrain.limit = Infinity; }
+      else { osmNote = 'Buildings unavailable (OpenStreetMap did not answer).'; groundIn(); }
       return;
     }
     // Surveyed pavement outlines where the FAA publishes them; the scene works without.
     let faa = null;
     try { faa = await early.faa; } catch { /* optional */ }
-    terrain.limit = Infinity;
+    // The buildings stand on the ground heights: on a slow line those may still be coming.
+    if (light) await Promise.race([demReady, new Promise(r => setTimeout(r, 60000))]);
     airport = buildAirport(osm, terrain, faa);
     airport.buildings.visible = state.buildings;
     airport.towerMesh.visible = state.buildings && rig.mode !== 'tower';
@@ -238,10 +258,11 @@ async function boot() {
     traffic.net = new TaxiNet(osm);
     osmNote = '';
     health.built = Math.round(performance.now());
+    groundIn();
   }
   // Until the buildings are in, the map takes only a few connections, so a slow line is not
-  // shared out among tiles that can wait.
-  if (backend.hosted) { terrain.limit = 4; setTimeout(() => { terrain.limit = Infinity; }, 20000); }
+  // shared out among tiles that can wait. (The time limit is for a download that hangs.)
+  if (backend.hosted) { terrain.limit = 4; setTimeout(groundIn, light ? 90000 : 20000); }
   loadOsm(0);
 
   async function refreshMetar() {
@@ -401,10 +422,15 @@ async function boot() {
   traffic.start();
   syncMode();
   let last = performance.now(), slow = 0, frames = 0;
-  // Detailed aircraft models are megabytes each: they wait until the airfield is sharp (or 40 s),
-  // so the map and the models do not share a slow line.
+  // Detailed aircraft models are megabytes each: they wait until the airfield is sharp, so the map
+  // and the models do not share a slow line. In case the photographs never finish (a map server
+  // down) they wait at most 12 s; on a slow line, until the airport is in and no photo has
+  // arrived for 15 s, as photos that are merely slow keep arriving.
   traffic.hifiHold = true;
   const hifiHoldUntil = last + 12000;
+  const hifiMayStart = now => light
+    ? groundAt > 0 && (!terrain.fieldLoading || now - Math.max(groundAt, terrain.lastTileAt) > 15000)
+    : !terrain.fieldLoading || now > hifiHoldUntil;
   // How this page is running, for the backend's viewer report: nothing about the visitor beyond
   // the graphics chip's name, and none of it is written to disk there.
   backend.perf = () => {
@@ -416,6 +442,7 @@ async function boot() {
       tp: terrain.pending, up: Math.round(performance.now() / 1000),
       bt: health.built, sh: health.sharp,
       ob: download.bytes, om: download.ms,          // the buildings file: how fast the line is
+      ln: health.line, lt: light ? 1 : 0,           // the line as first measured (kbit/s), and whether that made the page lighter
     };
   };
   $('loading').classList.add('done');
@@ -440,7 +467,7 @@ async function boot() {
     // Past this distance the haze has swallowed 99.9% of the ground's colour.
     terrain.reach = 2.6 / scene.fog.density;
     terrain.update(camera);
-    if (traffic.hifiHold && (!terrain.fieldLoading || now > hifiHoldUntil)) traffic.hifiHold = false;
+    if (traffic.hifiHold && hifiMayStart(now)) traffic.hifiHold = false;
     if (!health.sharp && !terrain.fieldLoading) health.sharp = Math.round(now);
     const out = camera.position.length();
     traffic.group.visible = out < 450000;

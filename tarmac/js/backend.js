@@ -16,6 +16,28 @@ async function getJson(url, opts) {
 // The largest file fetched from the site so far and how long it took: a measure of the line.
 export const download = { bytes: 0, ms: 0 };
 
+// How fast the visitor's line is, in Mbit/s, judged from what the page has downloaded so far: the
+// bytes that came over the network divided by the time something was arriving (three.js alone is
+// about 170 kB on the wire). When nothing could be measured (everything came from the browser's
+// cache) the browser's own estimate is used where it offers one (navigator.connection, which is
+// not trusted otherwise: it can say 10 Mbit/s on a line far slower); 0 means unknown.
+export function lineMbit() {
+  const spans = [];
+  let bytes = 0;
+  for (const e of performance.getEntriesByType('resource')) {
+    if (!(e.transferSize > 2000) || !(e.responseEnd > e.responseStart)) continue;
+    bytes += e.transferSize;
+    spans.push([e.responseStart, e.responseEnd]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  let busy = 0, upTo = 0;
+  for (const [a, b] of spans) { if (b > upTo) { busy += b - Math.max(a, upTo); upTo = b; } }
+  if (bytes > 100000 && busy > 0) return bytes * 8 / busy / 1000;
+  const c = navigator.connection;
+  if (c && c.saveData) return 0.5;
+  return (c && c.downlink) || 0;
+}
+
 async function getGzJson(url) {
   const t0 = performance.now();
   const r = await fetch(url);

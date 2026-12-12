@@ -316,15 +316,31 @@ function parse(buf) {
   return { head, parts };
 }
 
+// Airframes are most of a megabyte each. On a slow line the page lets only a few download at
+// once, so the first ones arrive soon instead of all of them crawling in together.
+let airframeLoads = 0, airframeLoadsMax = Infinity;
+const airframeQueue = [];
+export function setAirframeLoads(n) { airframeLoadsMax = n; }
+
+function pumpAirframes() {
+  while (airframeLoads < airframeLoadsMax && airframeQueue.length) {
+    const [id, a] = airframeQueue.shift();
+    airframeLoads++;
+    fetch(new URL(index.airframes[id].file, BASE))
+      .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then(buf => { Object.assign(a, parse(buf)); a.fin = finRegion(a.parts); a.title = titleRegion(a.parts); a.state = 2; })
+      .catch(e => { a.state = 3; console.warn(`Tarmac: detailed model ${id} unavailable (${e.message}); using the simple shape`); })
+      .finally(() => { airframeLoads--; pumpAirframes(); });
+  }
+}
+
 function wantAirframe(id) {
   let a = airframes.get(id);
   if (!a) {
     a = { state: 1 };
     airframes.set(id, a);
-    fetch(new URL(index.airframes[id].file, BASE))
-      .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-      .then(buf => { Object.assign(a, parse(buf)); a.fin = finRegion(a.parts); a.title = titleRegion(a.parts); a.state = 2; })
-      .catch(e => { a.state = 3; console.warn(`Tarmac: detailed model ${id} unavailable (${e.message}); using the simple shape`); });
+    airframeQueue.push([id, a]);
+    pumpAirframes();
   }
   return a;
 }

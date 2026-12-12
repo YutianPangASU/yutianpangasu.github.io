@@ -6,7 +6,7 @@ import { tileX, tileY, tileLon, tileLat, EARTH_R, DEG, clamp } from './geo.js';
 const ROOT_Z = 2;              // the whole Earth: sixteen tiles
 const EAGER_Z = 8;             // down to here, tiles are requested without waiting for their parents
 const GLOBE_FROM = 80000, GLOBE_FULL = 250000;   // camera distance over which the flat map curves into a globe
-const DEM_MAX_Z = 14;
+const DEM_MAX_Z = 14;          // finest elevation, used from this tile zoom on (a slow line gets one level less)
 const SPLIT_K = 2.4;           // split a tile when the camera is closer than K tile widths
 const MAX_INFLIGHT = 10;
 const MAX_INFLIGHT_SLOW = 8;
@@ -16,8 +16,9 @@ const AIRFIELD_Z = 15;
 const demKey = (z, x, y) => z * 268435456 + x * 16384 + y;
 
 export class Terrain {
-  constructor({ scene, proj, baseElev, imagery, demUrl, maxAnisotropy }) {
+  constructor({ scene, proj, baseElev, imagery, demUrl, maxAnisotropy, demMaxZ }) {
     this.proj = proj;
+    this.demMaxZ = demMaxZ || DEM_MAX_Z;
     this.baseElev = baseElev;
     this.imagery = imagery;       // { maxZ, slow(z), load(z,x,y) -> bitmap, or null where there is no tile }
     this.demUrl = demUrl;
@@ -33,6 +34,8 @@ export class Terrain {
     this.inflight = 0;
     this.inflightSlow = 0;
     this.limit = Infinity;        // lowered by the page while something more urgent is downloading
+    this.othersWhileField = Infinity;   // other tiles allowed in flight while the airfield's are coming
+    this.lastTileAt = 0;          // when a tile last arrived: no progress for long means a map server is down
     this.reach = Infinity;        // metres beyond which haze hides the ground (set by the page)
     this.inflightFirst = 0;       // tiles on the way to a sharp airfield: being fetched,
     this.queuedFirst = 1;         // and still waiting (unknown until the first frame: assume some)
@@ -212,7 +215,7 @@ void main() {
   // Ground elevation (metres) at a local position, from the finest elevation tile in memory.
   heightAt(x, z) {
     const lat = this.proj.lat(z), lon = this.proj.lon(x);
-    for (let zz = DEM_MAX_Z; zz >= ROOT_Z; zz--) {
+    for (let zz = this.demMaxZ; zz >= ROOT_Z; zz--) {
       const fx = tileX(lon, zz), fy = tileY(lat, zz);
       const tx = Math.floor(fx), ty = Math.floor(fy);
       const e = this.dem.get(demKey(zz, tx, ty));
@@ -224,10 +227,11 @@ void main() {
   // Fetch the finest elevation tiles around the airfield so objects can be placed on the ground.
   async preloadDem(radius) {
     const p = this.proj;
-    const x0 = Math.floor(tileX(p.lon(-radius), DEM_MAX_Z)), x1 = Math.floor(tileX(p.lon(radius), DEM_MAX_Z));
-    const y0 = Math.floor(tileY(p.lat(-radius), DEM_MAX_Z)), y1 = Math.floor(tileY(p.lat(radius), DEM_MAX_Z));
+    const z = this.demMaxZ;
+    const x0 = Math.floor(tileX(p.lon(-radius), z)), x1 = Math.floor(tileX(p.lon(radius), z));
+    const y0 = Math.floor(tileY(p.lat(-radius), z)), y1 = Math.floor(tileY(p.lat(radius), z));
     const jobs = [];
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push(this.loadDem(DEM_MAX_Z, x, y));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push(this.loadDem(z, x, y));
     await Promise.all(jobs);
   }
 
@@ -338,7 +342,7 @@ void main() {
     // A tile's mesh is at most 32 cells across and an elevation tile is 256, so a distant tile
     // takes its heights from the elevation tile three levels up, which it shares with 63 others.
     // Close up (z14 and beyond) the finest elevation is used, as objects on the ground are.
-    const dz = node.z >= DEM_MAX_Z ? DEM_MAX_Z : Math.max(ROOT_Z, node.z - 3), sh = node.z - dz;
+    const dz = node.z >= DEM_MAX_Z ? this.demMaxZ : Math.max(ROOT_Z, node.z - 3), sh = node.z - dz;
     const dx = node.x >> sh, dy = node.y >> sh;
     try {
       const [bitmap, dem] = await Promise.all([
@@ -357,6 +361,7 @@ void main() {
       this.group.add(node.mesh);
       this.meshes.add(node.mesh);
       node.state = 'ready';
+      this.lastTileAt = performance.now();
     } catch {
       if (node.state === 'loading') { node.state = 'new'; node.retryAt = performance.now() + 4000; }
     } finally {
@@ -457,9 +462,13 @@ void main() {
       return true;
     });
     this.queue.sort((a, b) => b.prio - a.prio);
+    // While the airfield's own tiles are still coming, the others may be held to a few at a time,
+    // so on a slow line they do not take the line from the tiles everyone is looking at.
+    const fieldBusy = this.othersWhileField < Infinity && (this.inflightFirst > 0 || this.queue.some(n => n.first));
     for (let i = this.queue.length - 1; i >= 0 && this.inflight < max; i--) {
       const n = this.queue[i];
       if (this.imagery.slow(n.z) && this.inflightSlow >= MAX_INFLIGHT_SLOW) continue;
+      if (fieldBusy && !n.first && this.inflight - this.inflightFirst >= this.othersWhileField) continue;
       this.queue.splice(i, 1);
       n.queued = false;
       this.load(n);

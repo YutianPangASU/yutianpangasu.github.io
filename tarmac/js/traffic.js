@@ -79,6 +79,8 @@ export class Traffic {
     this.routes = new Map();
     this.routeQueue = [];
     this.routeBusy = 0;
+    this.routeHold = false;           // set by the page while the airport itself is still downloading
+    this.hifiMax = HIFI_MAX;          // lowered by the page on a slow line
     this.shadowGeom = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.shadowTex = shadowTexture();
     this.shadowBoxTex = boxShadowTexture();
@@ -715,7 +717,8 @@ export class Traffic {
     // frames take long, more (up to the limit) when there is time to spare.
     if (this.hifiCap == null) this.hifiCap = 10;
     if (this.frameMs > 55) this.hifiCap = Math.max(3, this.hifiCap - 2);
-    else if (this.frameMs < 28) this.hifiCap = Math.min(HIFI_MAX, this.hifiCap + 1);
+    else if (this.frameMs < 28) this.hifiCap = Math.min(this.hifiMax, this.hifiCap + 1);
+    this.hifiCap = Math.min(this.hifiCap, this.hifiMax);
     // While the page is still fetching the airfield, only a selected aircraft gets its model.
     const cap = this.hifiHold ? 0 : this.hifiCap;
     for (const [, ac, h] of near) { if (want.size >= cap) break; want.set(ac, h); }
@@ -846,11 +849,13 @@ export class Traffic {
     if (!cs || !/^[A-Z0-9]{3,8}$/.test(cs) || this.routes.has(cs)) return;
     this.routes.set(cs, null);
     if (urgent) this.routeQueue.unshift(cs); else this.routeQueue.push(cs);
-    this.pumpRoutes();
+    this.pumpRoutes(urgent);
   }
 
-  async pumpRoutes() {
-    while (this.routeBusy < 2 && this.routeQueue.length) {
+  // An urgent lookup (the aircraft someone clicked) goes ahead even while the others are held.
+  async pumpRoutes(urgent) {
+    while ((urgent || !this.routeHold) && this.routeBusy < 2 && this.routeQueue.length) {
+      urgent = false;
       const cs = this.routeQueue.shift();
       this.routeBusy++;
       this.backend.route(cs).then(d => {
