@@ -259,6 +259,10 @@ repository in `~/research/tarmac`; rebuild the folder from there:
         --airports KAUS,KSFO,KLAX,KJFK,KORD,KATL,KDFW,KDEN,KSEA,KBOS,KPHX,KLAS,KOKC \
         --home-label "Yutian Pang" --home-url /software/
 
+Building heights and trees come from `cache/overture/` in the Tarmac project,
+fetched by its `tools/overture.py` (see its README). Run that first for a new
+airport or after a fresh OpenStreetMap extract, then build.
+
 `--swim` names the airports the FAA SWIM subscription covers, so the airport
 list groups them; `--relay` is the live backend (see below).
 

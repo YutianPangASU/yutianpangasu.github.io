@@ -1,5 +1,6 @@
 // Airport scenery from OpenStreetMap: extruded buildings, a pavement overlay, and night lighting.
 import * as THREE from 'three';
+import { colours, pitchOf, drawPitched } from './roofs.js';
 
 const KIND_COLOR = {
   terminal: [0.78, 0.80, 0.82], hangar: [0.66, 0.69, 0.72], tower: [0.80, 0.80, 0.77],
@@ -98,7 +99,7 @@ class Shell {
 function facadeMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.userData.night = { value: 0 };
-  mat.customProgramCacheKey = () => 'tarmac-facade-2';
+  mat.customProgramCacheKey = () => 'tarmac-facade-3';
   mat.onBeforeCompile = shader => {
     shader.uniforms.uNight = mat.userData.night;
     shader.vertexShader = shader.vertexShader
@@ -115,7 +116,11 @@ float fLit = 0.0;
 {
   float kind = mod(vFacade.w + 0.5, 100.0) - 0.5;
   float H = vFacade.z;
-  if (vFacade.w > 99.5) {
+  if (vFacade.w > 199.5) {
+    // Pitched roof: courses of shingles close up, a slight difference from house to house.
+    float fd = clamp(1.3 - fwidth(vFacade.y) / 0.16, 0.0, 1.0);
+    diffuseColor.rgb *= (0.92 + 0.16 * fhash(vec2(vSeed, 3.0))) * (1.0 - 0.10 * fd * step(0.5, fract(vFacade.y * 3.2)));
+  } else if (vFacade.w > 99.5) {
     // Roof: faint panels, and rows of skylights on terminals.
     float fade = clamp(1.3 - max(fwidth(vFacade.x), fwidth(vFacade.y)) / 3.0, 0.0, 1.0);
     float n = fhash(floor(vFacade.xy / 8.0) + vSeed);
@@ -140,6 +145,8 @@ float fLit = 0.0;
     diffuseColor.rgb = mix(diffuseColor.rgb, glass, g * 0.88);
     float cell = fhash(vec2(floor(u / bay), floor(v / floorH)) + vSeed * 17.0);
     fLit = mix(cover * litFrac, m * step(1.0 - litFrac, cell), fade) * amount;
+    // Less sky reaches the foot of a wall.
+    if (kind < 5.5) diffuseColor.rgb *= mix(0.72, 1.0, smoothstep(-1.0, 8.0, v));
   }
 }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.84, 0.60) * fLit * uNight * 0.38;');
@@ -147,7 +154,17 @@ float fLit = 0.0;
   return mat;
 }
 
-function buildBuildings(list, terrain, bridges, terminals) {
+// Squares of ground on or beside the airfield's pavement: a small building there is a shed or a
+// guard post with a flat roof, not a house.
+function airfieldCells(osm) {
+  const cells = new Set(), S = 150;
+  const mark = (x, z) => { const i = Math.floor(x / S), j = Math.floor(z / S); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) cells.add((i + a) * 4096 + j + b); };
+  for (const l of [...osm.runways, ...osm.taxiways]) for (const [x, z] of resample(l.p, S)) mark(x, z);
+  for (const a of osm.aprons) for (const p of a.p) mark(p[0], p[1]);
+  return p => cells.has(Math.floor(p[0] / S) * 4096 + Math.floor(p[1] / S));
+}
+
+function buildBuildings(list, terrain, bridges, terminals, onField) {
   const sh = new Shell();
   list.forEach((b, bi) => {
     let ring = b.p;
@@ -166,11 +183,22 @@ function buildBuildings(list, terrain, bridges, terminals) {
     const bottom = bridge ? lo + BRIDGE_FLOOR : b.mh ? lo + b.mh : lo - 3;
     const height = top - base;
     const j = 0.92 + rand(bi) * 0.14;
-    const c0 = b.c ? rgbOf(b.c) : KIND_COLOR[b.k] || KIND_COLOR.other;
+    const area = Math.abs(signedArea(ring)), away = !!onField && !onField(ring[0]);
+    // Outside the airfield most small buildings are houses, whether or not the map says so.
+    const small = away && (b.k === 'house' || (b.k === 'other' && area < 380 && rand(bi * 5 + 2) < 0.9));
+    const own = away && (b.k === 'house' || b.k === 'other' || b.k === 'large') ? colours(small ? 'house' : 'block', rand(bi * 13 + 4), rand(bi * 17 + 6)) : null;
+    const c0 = b.c ? rgbOf(b.c) : own ? own.wall : KIND_COLOR[b.k] || KIND_COLOR.other;
     const wall = [c0[0] * j, c0[1] * j, c0[2] * j];
-    const roof = b.rc ? rgbOf(b.rc) : b.k === 'terminal' ? [0.70, 0.71, 0.72] : [wall[0] * 0.80, wall[1] * 0.80, wall[2] * 0.82];
+    const roof = b.rc ? rgbOf(b.rc) : own ? own.roof : b.k === 'terminal' ? [0.70, 0.71, 0.72] : [wall[0] * 0.80, wall[1] * 0.80, wall[2] * 0.82];
     const seed = rand(bi * 3 + 1);
     let u = 0;
+    const pitch = bridge ? null : pitchOf(b, ring, area, small, rand(bi * 19 + 3), rand(bi * 23 + 8));
+    if (pitch) {
+      const eave = top - pitch.rise, face = small ? KIND_CODE.house : code;
+      for (let i = 0; i < ring.length; i++) u += sh.wall(ring[i], ring[(i + 1) % ring.length], bottom, eave, base, u, eave - base, face, wall, seed);
+      drawPitched(sh, pitch, ring, eave, face, wall, roof, seed, base);
+      return;
+    }
     for (let i = 0; i < ring.length; i++) u += sh.wall(ring[i], ring[(i + 1) % ring.length], bottom, top, base, u, height, code, wall, seed);
     const faces = sh.cap(ring, top, height, code, roof, seed, false);
     if (bridge || b.mh) sh.cap(ring, bottom, height, code, roof, seed, true);
@@ -217,6 +245,7 @@ function buildBuildings(list, terrain, bridges, terminals) {
   }
   const mesh = sh.mesh(facadeMaterial());
   mesh.name = 'buildings';
+  mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -636,11 +665,27 @@ function buildLights(osm, terrain) {
   return group;
 }
 
+// Lamps along town streets. Few are mapped, so these stand at the usual spacing on alternate sides;
+// they show the street pattern after dark, not single lamps.
+export function buildStreetLamps(data, terrain) {
+  const pos = [], col = [], SPACING = { t: 46, p: 42, s: 42, c: 44, r: 52 }, SIDE = { t: 9, p: 8, s: 5, c: 4.5, r: 4 };
+  for (const r of data.roads) {
+    const step = SPACING[r.k];
+    if (!step || r.b || r.j) continue;
+    resample(r.p, step).forEach(([x, z, tx, tz], i) => {
+      const o = (i % 2 ? 1 : -1) * SIDE[r.k], px = x - tz * o, pz = z + tx * o, w = r.k === 'r' ? 0.7 : 1;
+      pos.push(px, terrain.heightAt(px, pz) + 7.5, pz);
+      col.push(w, 0.72 * w, 0.42 * w);
+    });
+  }
+  return pointCloud(pos, col, 2.6);
+}
+
 export function buildAirport(osm, terrain, faa) {
   const group = new THREE.Group();
   group.name = 'airport';
   const terminals = osm.buildings.filter(b => b.k === 'terminal');
-  const buildings = buildBuildings(osm.buildings.filter(b => b.k !== 'tower'), terrain, osm.bridges, terminals);
+  const buildings = buildBuildings(osm.buildings.filter(b => b.k !== 'tower'), terrain, osm.bridges, terminals, airfieldCells(osm));
   const towerMesh = buildBuildings(osm.buildings.filter(b => b.k === 'tower'), terrain, null, terminals);
   towerMesh.name = 'tower';
   const overlay = buildOverlay(osm, terrain);

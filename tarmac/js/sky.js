@@ -350,8 +350,8 @@ export class Sky {
     this.uniforms.space.value = space * space * (3 - 2 * space);
     this.clouds.visible = alt < 150000 && p.length() < 250000 && this.cloudsOn !== false;
     this.dome.scale.setScalar(camera.far * 0.5);
-    this.sun.position.copy(camera.position).addScaledVector(this.sunDir.y > 0.02 ? this.sunDir : new THREE.Vector3(0, 1, 0), 1000);
-    this.sun.target.position.copy(camera.position);
+    // Only the direction matters for the light itself; shadows.js then places it for its shadow map.
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir.y > 0.02 ? this.sunDir : new THREE.Vector3(0, 1, 0), 6000);
     this.drift.addScaledVector(this.wind, -dt);
     // The march through the clouds is the costliest thing on screen: on a slow machine it takes
     // fewer, longer steps.

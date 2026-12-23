@@ -4,7 +4,9 @@ import { Cockpit } from './cockpit.js';
 import { buildRoads } from './roads.js';
 import { Projection, EARTH_R, DEG } from './geo.js';
 import { Terrain } from './terrain.js';
-import { buildAirport } from './airport.js';
+import { buildAirport, buildStreetLamps } from './airport.js';
+import { buildTrees } from './trees.js';
+import { SunShadows } from './shadows.js';
 import { Traffic } from './traffic.js';
 import { TaxiNet } from './taxinet.js';
 import { Sky } from './sky.js';
@@ -202,6 +204,8 @@ async function boot() {
     camera.position.set(-0.3 * d, meta.elev + 0.88 * d, 0.37 * d);
   }
 
+  let treesAt = 0, treesThin = false;
+  const shadows = new SunShadows({ renderer, scene, sky, terrain, size: light ? 2048 : 4096 });
   const state = { buildings: true, overlay: !us, clouds: true };
   sky.onChange(s => {
     terrain.setTint(s.ground);
@@ -232,6 +236,19 @@ async function boot() {
     airport.roads = buildRoads(data, terrain);
     for (const m of airport.roads.children) m.material.color.copy(sky.ground);
     airport.group.add(airport.roads);
+    airport.lights.add(buildStreetLamps(data, terrain));
+    airport.setLighting(sky.night, sky.ground);
+  }
+  // Woods, parks and street trees. Optional, and last: nothing waits for them.
+  async function loadTrees() {
+    let data = null;
+    try { data = await backend.trees(icao); } catch { return; }
+    if (!data || !data.t || !airport) return;
+    airport.trees = buildTrees(data, terrain, light ? 0.4 : 1);
+    airport.trees.visible = state.buildings;
+    airport.group.add(airport.trees);
+    treesAt = performance.now();
+    shadows.refresh();
   }
   async function loadOsm(attempt) {
     let osm;
@@ -251,7 +268,8 @@ async function boot() {
     airport.overlay.visible = state.overlay;
     airport.setLighting(sky.night, sky.ground);
     scene.add(airport.group);
-    loadRoads();
+    demReady.then(() => shadows.refresh());
+    loadRoads().then(loadTrees);
     rig.setTower(airport.tower);
     traffic.stands = (osm.stands || []).concat(osm.gates || []);
     traffic.gates = osm.gates || [];
@@ -314,7 +332,7 @@ async function boot() {
     if (name === 'labels') traffic.opts.labels = on ? 'near' : 'off';
     else if (name === 'trails') traffic.opts.trails = on;
     else if (name === 'enlarge') traffic.opts.enlarge = on;
-    else if (name === 'buildings') { state.buildings = on; if (airport) { airport.buildings.visible = on; airport.towerMesh.visible = on && rig.mode !== 'tower'; } }
+    else if (name === 'buildings') { state.buildings = on; if (airport) { airport.buildings.visible = on; airport.towerMesh.visible = on && rig.mode !== 'tower'; if (airport.trees) airport.trees.visible = on; shadows.refresh(); } }
     else if (name === 'overlay') { state.overlay = on; if (airport) airport.overlay.visible = on; }
     else if (name === 'clouds') { state.clouds = on; sky.cloudsOn = on; sky.clouds.visible = on; }
     else if (name === 'audio') audio.show(on);
@@ -479,7 +497,12 @@ async function boot() {
       o.visible = globe && toPin.copy(o.position).sub(globeCentre).dot(toCam) > EARTH_R * EARTH_R * 1.002;
     }
     if (airport) { airport.group.visible = out < 450000; airport.lights.visible = out < 140000; if (airport.roads) airport.roads.visible = out < 45000; }
+    if (airport && airport.trees) {
+      airport.trees.visible = state.buildings && out < 25000;
+      if (!treesThin && now - treesAt > 8000 && (traffic.frameMs || 0) > 45) { treesThin = true; airport.trees.userData.thin(0.35); shadows.refresh(); }
+    }
     sky.update(dt, camera);
+    shadows.update(now, camera, (traffic.frameMs || 0) > 45);
     // Compass: where north lies on the screen, here or over any other part of the globe.
     cUp.copy(camera.position).sub(globeCentre).normalize();
     cNorth.copy(POLE).addScaledVector(cUp, -POLE.dot(cUp)).normalize();
