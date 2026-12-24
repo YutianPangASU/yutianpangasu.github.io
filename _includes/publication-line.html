@@ -10,7 +10,7 @@
   {%- elsif include.post.category == 'patents' %}
   {{ include.post.venue }}, {{ include.post.date | default: "1900-01-01" | date: "%Y" }}.
   {%- else %}
-  <i>{{ include.post.venue }}</i>, {{ include.post.date | default: "1900-01-01" | date: "%Y" }}.
+  {% assign py = include.post.date | default: "1900-01-01" | date: "%Y" %}<i>{{ include.post.venue }}</i>, {{ include.post.pub_year | default: py }}.
   {%- endif %}
   <a class="pub-line__bib" href="{{ base_path }}{{ include.post.url }}#bibtex">[bib]</a>
 </p>

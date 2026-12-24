@@ -16,6 +16,14 @@ Previous custom single-page design: branch `custom-site`.
   intro shown in lists and on the paper's page, citation). Categories:
   manuscripts (Journal Articles), underreview, workingpapers, conferences,
   patents.
+  Paper pages use `_layouts/publication.html` (styles in
+  `_sass/layout/_publication.scss`). Optional front matter: `doi`, `volume`,
+  `pages`, `code`, `data`, `slides` (link buttons), `highlights` (a list of
+  `value` and `label`, shown as the strip of key numbers), `figure_caption`,
+  `figure_alt`, and `pub_year` when the issue year differs from `date`. Figures
+  in the body: `{% include pubfig.html src="/images/publications/x.webp"
+  alt="..." caption="..." %}`; numbering is automatic. When a paper is accepted,
+  change `category`, `venue`, `doi`, `volume`, `pages`, `citation` and `bibtex`.
 - **Talks**: `_talks/`
 - **CV**: `_pages/cv.md` + replace `files/Yutian_Pang_CV.pdf`; the Chinese twin `_pages/zh/cv.md` links `files/Yutian_Pang_CV_zh.pdf` (built with XeLaTeX from `academic-resume-zh.tex`, kept next to the English source)
 - **Photo**: `images/profile.jpg` (square-cropped headshot; replace to update)

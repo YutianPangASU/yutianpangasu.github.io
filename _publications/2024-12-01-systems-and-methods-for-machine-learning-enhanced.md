@@ -4,7 +4,7 @@ collection: publications
 category: patents
 area: tracon
 permalink: /publication/2024-12-01-systems-and-methods-for-machine-learning-enhanced
-excerpt: "Patents the machine-learning-enhanced landing scheduling framework developed in my Transportation Research Part C work."
+excerpt: "Covers a landing scheduling framework that uses machine learning predictions inside the optimization."
 date: 2024-12-01
 venue: "U.S. Patent"
 authors: "Liu, Y., <b>Pang, Y.</b>, & Hu, J."
@@ -19,4 +19,6 @@ bibtex: |
   }
 ---
 
-Patents the machine-learning-enhanced landing scheduling framework developed in my Transportation Research Part C work.
+This patent covers a method for scheduling aircraft landings under uncertainty, in which learned predictions are placed inside the scheduling optimization.
+
+The research behind it is described in [Machine Learning-Enhanced Aircraft Landing Scheduling under Uncertainties](/publication/2024-10-01-machine-learning-enhanced-aircraft-landing-scheduling-under), published in *Transportation Research Part C*.

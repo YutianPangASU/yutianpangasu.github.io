@@ -1,0 +1,9 @@
+{%- comment -%}
+  Figure on a paper page. Parameters: src (site path), caption, alt, eager,
+  narrow (for portrait or small figures). Numbering is done in CSS. The image
+  links to itself so small labels can be read at full size.
+{%- endcomment -%}
+<figure class="publication__figure{% if include.narrow %} publication__figure--narrow{% endif %}">
+  <a href="{{ base_path }}{{ include.src }}" title="Open full size"><img src="{{ base_path }}{{ include.src }}" alt="{{ include.alt | default: include.caption | strip_html | escape_once }}"{% unless include.eager %} loading="lazy"{% endunless %}></a>
+  {% if include.caption %}<figcaption>{{ include.caption }}</figcaption>{% endif %}
+</figure>

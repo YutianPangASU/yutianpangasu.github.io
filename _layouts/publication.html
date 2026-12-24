@@ -1,0 +1,126 @@
+---
+layout: default
+---
+{% comment %}
+  Paper page. Everything above the body comes from front matter:
+    category, area, venue, date, authors, excerpt   (already used by the lists)
+    arxiv, doi, code, data, slides, paperurl         → link buttons
+    highlights: [{value, label}]                     → "At a glance" strip
+    header.teaser + figure_caption                   → lead figure
+    status_note                                      → short line under the venue
+  Body figures use {% raw %}{% include pubfig.html src= alt= caption= %}{% endraw %}.
+{% endcomment %}
+{% include base_path %}
+
+{% case page.category %}
+  {% when 'manuscripts' %}{% assign kind = "Journal article" %}
+  {% when 'underreview' %}{% assign kind = "Under review" %}
+  {% when 'workingpapers' %}{% assign kind = "Working paper" %}
+  {% when 'conferences' %}{% assign kind = "Conference paper" %}
+  {% when 'patents' %}{% assign kind = "Patent" %}
+{% endcase %}
+{% assign area_meta = site.publication_area[page.area] %}
+{% assign date_year = page.date | date: "%Y" %}{% assign year = page.pub_year | default: date_year %}
+
+<div id="main" role="main">
+  {% include sidebar.html %}
+
+  <article class="page paper" itemscope itemtype="http://schema.org/ScholarlyArticle">
+    <meta itemprop="headline" content="{{ page.title | strip_html | escape_once }}">
+    {% if page.excerpt %}<meta itemprop="description" content="{{ page.excerpt | markdownify | strip_html | strip_newlines | escape_once }}">{% endif %}
+    <meta itemprop="datePublished" content="{{ page.date | date: "%Y-%m-%d" }}">
+
+    <div class="page__inner-wrap">
+      <header class="paper__head">
+        <p class="paper__kicker">
+          {% if kind %}<span class="paper__kind paper__kind--{{ page.category }}">{{ kind }}</span>{% endif %}
+          {% if area_meta %}<a class="paper__area" href="{{ base_path }}/publications/">{{ area_meta.short | default: area_meta.title }}</a>{% endif %}
+        </p>
+        <h1 class="page__title paper__title">{{ page.title }}</h1>
+        {% if page.authors %}<p class="paper__authors">{{ page.authors }}</p>{% endif %}
+        <p class="paper__venue">
+          {% case page.category %}
+            {% when 'workingpapers' %}In preparation, {{ year }}
+            {% when 'underreview' %}{{ page.venue }}
+            {% when 'patents' %}{{ page.venue }}{% if page.patent_number %} {{ page.patent_number }}{% endif %}, {{ year }}
+            {% else %}<i>{{ page.venue }}</i>{% if page.volume %}, {{ page.volume }}{% endif %}{% if page.pages %}, {{ page.pages }}{% endif %}, {{ year }}
+          {% endcase %}
+          {% if page.authors contains "</b>*" or page.authors contains "*," %}<span class="paper__note">* Corresponding author</span>{% endif %}
+        </p>
+        {% if page.status_note %}<p class="paper__status">{{ page.status_note }}</p>{% endif %}
+
+        <p class="paper__links">
+          {% if page.doi %}<a href="https://doi.org/{{ page.doi }}" rel="noopener"><i class="fa fa-file-lines" aria-hidden="true"></i> Publisher page</a>{% endif %}
+          {% if page.arxiv %}<a href="{{ page.arxiv }}" rel="noopener"><i class="ai ai-arxiv" aria-hidden="true"></i> arXiv</a>{% endif %}
+          {% if page.paperurl %}<a href="{{ page.paperurl }}" rel="noopener"><i class="fa fa-file-pdf" aria-hidden="true"></i> PDF</a>{% endif %}
+          {% if page.code %}<a href="{{ page.code }}" rel="noopener"><i class="fab fa-github" aria-hidden="true"></i> Code</a>{% endif %}
+          {% if page.data %}<a href="{{ page.data }}" rel="noopener"><i class="fa fa-database" aria-hidden="true"></i> Data</a>{% endif %}
+          {% if page.slides %}<a href="{{ page.slides }}" rel="noopener"><i class="fa fa-display" aria-hidden="true"></i> Slides</a>{% endif %}
+          {% if page.bibtex %}<a href="#bibtex"><i class="fa fa-quote-right" aria-hidden="true"></i> Cite</a>{% endif %}
+        </p>
+      </header>
+
+      <section class="page__content paper__body" itemprop="text">
+        {% if page.excerpt %}<div class="paper__lead">{{ page.excerpt | markdownify }}</div>{% endif %}
+
+        {% if page.highlights %}
+        <dl class="paper__facts">
+          {% for h in page.highlights %}
+          <div><dt>{{ h.value }}</dt><dd>{{ h.label }}</dd></div>
+          {% endfor %}
+        </dl>
+        {% endif %}
+
+        {% if page.header.teaser %}
+          {% assign teaser_src = "/images/" | append: page.header.teaser %}
+          {% include pubfig.html src=teaser_src alt=page.figure_alt caption=page.figure_caption eager=true %}
+        {% endif %}
+
+        {{ content }}
+
+        {% if page.bibtex %}
+        <div class="bibtex" id="bibtex">
+          <h2>Cite this work</h2>
+          <p class="paper__cite">{{ page.citation }}</p>
+          <pre><code>{{ page.bibtex | strip | escape }}</code></pre>
+          <button type="button" class="bibtex__copy" onclick="navigator.clipboard.writeText(this.closest('.bibtex').querySelector('code').textContent).then(()=>{this.textContent='Copied';setTimeout(()=>{this.textContent='Copy BibTeX'},1500)})">Copy BibTeX</button>
+        </div>
+        {% elsif page.citation %}
+        <div class="bibtex" id="bibtex">
+          <h2>Cite this work</h2>
+          <p class="paper__cite">{{ page.citation }}</p>
+        </div>
+        {% endif %}
+      </section>
+
+      {% comment %} Same area, representative papers first, newest first. {% endcomment %}
+      {% assign related = "" | split: "" %}
+      {% for want in (1..2) %}
+        {% for post in site.publications reversed %}
+          {% if related.size >= 3 %}{% break %}{% endif %}
+          {% if post.area == page.area and post.url != page.url %}
+            {% if want == 1 and post.representative %}{% assign related = related | push: post %}
+            {% elsif want == 2 and post.representative != true %}{% assign related = related | push: post %}{% endif %}
+          {% endif %}
+        {% endfor %}
+      {% endfor %}
+      {% if related.size > 0 %}
+      <nav class="paper__related" aria-label="Related papers">
+        <h2>Related papers</h2>
+        <ul>
+          {% for post in related %}
+          <li><a href="{{ base_path }}{{ post.url }}">{{ post.title }}</a><span>{{ post.venue }}{% if post.category == 'manuscripts' or post.category == 'conferences' %}{% assign py = post.date | date: "%Y" %}, {{ post.pub_year | default: py }}{% endif %}</span></li>
+          {% endfor %}
+        </ul>
+        <p><a href="{{ base_path }}/publications/">All papers</a></p>
+      </nav>
+      {% endif %}
+
+      {% if page.share %}{% include social-share.html %}{% endif %}
+    </div>
+
+    {% if site.comments.provider and page.comments %}
+      {% include comments.html %}
+    {% endif %}
+  </article>
+</div>

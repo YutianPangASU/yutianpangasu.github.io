@@ -107,6 +107,7 @@ publication_category:
 # Research-area grouping used on the Publications page; order here is display order
 publication_area:
   enroute:
+    short: 'En-route operations'
     title: 'Understanding the Impact of Uncertainties (e.g., Weather) on En-Route Operations'
     title_zh: '多源不确定性（气象等）对航路运行影响的研究'
     description: 'In the en-route phase, I study how convective weather and other uncertainties impact flights and traffic flow:'
@@ -122,6 +123,7 @@ publication_area:
       - '基于工作负荷学习预测的动态空域扇区划分'
       - '管制员认知工作负荷预测'
   tracon:
+    short: 'TRACON operations'
     title: 'Enhancing the Efficiency and Safety of TRACON Operations through Automation'
     title_zh: '基于自动化技术的进近管制区运行的效率与安全'
     description: 'In the terminal maneuvering area, I build automation for arrival operations and quantify the safety limits of terminal procedures:'
@@ -141,6 +143,7 @@ publication_area:
       - '通信与人因不确定性影响下的跑道容量'
       - '高密度空中交通中的无通信避撞'
   airport-ground:
+    short: 'Airport surface operations'
     title: 'Safety and Reliability Studies of Airport Surface Operations'
     title_zh: '机场场面运行的安全性与可靠性研究'
     description: 'On the airport surface, I turn pilot and controller voice communication and surveillance data into safety and efficiency tools:'
@@ -154,6 +157,7 @@ publication_area:
       - '融合管制话音与 ADS-B 的实时跑道侵入告警'
       - '着陆航空器的跑道与滑行道脱离口预测'
   aam:
+    short: 'Advanced air mobility'
     title: 'Advanced Air Mobility and Autonomous Operations'
     title_zh: '先进空中交通与自主运行'
     description: 'Beyond crewed aviation, I study advanced air mobility, remotely piloted aircraft, and autonomous delivery operations:'
@@ -173,6 +177,7 @@ publication_area:
       - '无人机包裹投送的空气动力学'
       - '面向分布式决策的多智能体强化学习'
   reliability-ai:
+    short: 'Reliability and trustworthy AI'
     title: 'Reliability & Trustworthy AI'
     title_zh: '可靠性与可信人工智能'
     description: 'Beneath the applications sits methodological work on trustworthy machine learning and reliability engineering:'
@@ -397,7 +402,7 @@ defaults:
       path: ""
       type: publications
     values:
-      layout: single
+      layout: publication
       author_profile: true
       share: true
       comments: true
