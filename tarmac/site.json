@@ -60,7 +60,22 @@
   "KLAS",
   "KOKC"
  ],
- "trees": [
+ "farRoads": [
+  "KAUS",
+  "KSFO",
+  "KLAX",
+  "KJFK",
+  "KORD",
+  "KATL",
+  "KDFW",
+  "KDEN",
+  "KSEA",
+  "KBOS",
+  "KPHX",
+  "KLAS",
+  "KOKC"
+ ],
+ "city": [
   "KAUS",
   "KSFO",
   "KLAX",

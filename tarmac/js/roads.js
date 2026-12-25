@@ -104,17 +104,18 @@ function mesh(buf, order) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3));
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...GROUND_BLEND }));
   m.renderOrder = order;
-  m.frustumCulled = false;
   return m;
 }
 
-export function buildRoads(data, terrain) {
+// `pause`: awaited between handfuls of roads, so the picture keeps moving (loader.js).
+export async function buildRoads(data, terrain, pause) {
   const group = new THREE.Group();
   group.name = 'roads';
   // level 0 is the ground; bridges are drawn above it, layer by layer
   const levels = [0, 1, 2, 3, 4].map(() => ({ road: { pos: [], col: [] }, paint: { pos: [], col: [] } }));
   const roads = data.roads.slice().sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k));
-  for (const road of roads) {
+  for (const [i, road] of roads.entries()) {
+    if (i % 25 === 0) { const w = pause(); if (w) await w; }
     const c = CLASS[road.k];
     if (!c) continue;
     const line = centreLine(road, terrain);

@@ -38,15 +38,16 @@ export function lineMbit() {
   return (c && c.downlink) || 0;
 }
 
-async function getGzJson(url) {
+async function getGz(url) {
   const t0 = performance.now();
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   if (typeof DecompressionStream === 'undefined') throw new Error('this browser cannot unpack the data');
   const packed = await r.blob();
   if (packed.size > download.bytes) { download.bytes = packed.size; download.ms = Math.round(performance.now() - t0); }
-  return new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  return new Response(packed.stream().pipeThrough(new DecompressionStream('gzip')));
 }
+const getGzJson = async url => (await getGz(url)).json();
 
 // Flight status is paid for by the query, so the backend may answer "not now" (429).
 async function flightJson(url) {
@@ -89,7 +90,9 @@ function localBackend() {
     osm: icao => getJson(`/api/osm?icao=${icao}`),
     faa: icao => getJson(`/api/faa?icao=${icao}`),
     roads: icao => getJson(`/api/roads?icao=${icao}`),
-    trees: icao => getJson(`/api/trees?icao=${icao}`),
+    farRoads: icao => getJson(`/api/roads?icao=${icao}&far=1`),
+    city: icao => getJson(`/api/city?icao=${icao}`),
+    citySquare: (icao, i, j) => getGz(`/api/city?icao=${icao}&square=${i}_${j}`).then(r => r.arrayBuffer()),
     aircraft: icao => getJson(`/api/aircraft?icao=${icao}`),
     metar: icao => getJson(`/api/metar?icao=${icao}`),
     route: cs => getJson(`/api/route?callsign=${cs}`),
@@ -279,7 +282,9 @@ function hostedBackend(site) {
     osm: icao => getGzJson(`data/osm/${icao}.json.gz`),
     faa: async icao => (site.faa || []).includes(icao) ? getGzJson(`data/faa/${icao}.json.gz`) : null,
     roads: async icao => (site.roads || []).includes(icao) ? getGzJson(`data/roads/${icao}.json.gz`) : null,
-    trees: async icao => (site.trees || []).includes(icao) ? getGzJson(`data/trees/${icao}.json.gz`) : null,
+    farRoads: async icao => (site.farRoads || []).includes(icao) ? getGzJson(`data/roads-far/${icao}.json.gz`) : null,
+    city: async icao => (site.city || []).includes(icao) ? getJson(`data/city/${icao}/index.json`) : null,
+    citySquare: (icao, i, j) => getGz(`data/city/${icao}/${i}_${j}.bin.gz`).then(r => r.arrayBuffer()),
     aircraft,
     metar: async icao => {
       if (relay) {

@@ -21,7 +21,7 @@ const BRIDGE = 0.5;
 const TRAIL_POINTS = 420;
 const TRAIL_STEP_S = 0.8;
 // [hifi] Detailed models go to the selected aircraft and the few nearest the camera; the rest stay code-drawn.
-const HIFI_MAX = 32, HIFI_RANGE_M = 3500;   // upper limits; the count in use follows the frame rate
+const HIFI_MAX = 90, HIFI_RANGE_M = 7000;   // upper limits; the count in use follows the frame rate
 
 const trailMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
 const trailSelMat = new THREE.LineBasicMaterial({ color: 0xd9b97c, transparent: true, opacity: 0.95, depthWrite: false });

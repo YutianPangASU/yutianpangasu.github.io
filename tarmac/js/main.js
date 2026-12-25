@@ -5,7 +5,8 @@ import { buildRoads } from './roads.js';
 import { Projection, EARTH_R, DEG } from './geo.js';
 import { Terrain } from './terrain.js';
 import { buildAirport, buildStreetLamps } from './airport.js';
-import { buildTrees } from './trees.js';
+import { City } from './city.js';
+import { Loader } from './loader.js';
 import { SunShadows } from './shadows.js';
 import { Traffic } from './traffic.js';
 import { TaxiNet } from './taxinet.js';
@@ -13,7 +14,7 @@ import { Sky } from './sky.js';
 import { CameraRig } from './camera.js';
 import { AtcAudio } from './audio.js';
 import { createBackend, download, lineMbit } from './backend.js';
-import { setAirframeLoads } from './hifi.js';
+import { setAirframeLoads, airframesLeft } from './hifi.js';
 import { initApproach } from './approach-ui.js';
 import { renderWeather, initList, renderList, renderDetail, renderClock, renderFeed, initFlightStatus, requestFlight, hideFlight } from './ui.js';
 
@@ -144,7 +145,8 @@ async function boot() {
   health.line = Math.round(line * 1000);
   const terrain = new Terrain({ scene, proj, baseElev: meta.elev, imagery: backend.imagery(us), demUrl: backend.demUrl,
     maxAnisotropy: renderer.capabilities.getMaxAnisotropy(), demMaxZ: light ? 13 : 14 });
-  if (light) { terrain.othersWhileField = 1; setAirframeLoads(2); }
+  if (light) terrain.othersWhileField = 1;
+  setAirframeLoads(light ? 2 : 1);
 
   loadingText('Loading terrain…');
   const demReady = terrain.preloadDem(5600);
@@ -204,7 +206,9 @@ async function boot() {
     camera.position.set(-0.3 * d, meta.elev + 0.88 * d, 0.37 * d);
   }
 
-  let treesAt = 0, treesThin = false;
+  let city = null;
+  const handheld = matchMedia('(pointer: coarse)').matches;
+  const loader = new Loader();         // all scenery beyond the airport itself, one piece at a time
   const shadows = new SunShadows({ renderer, scene, sky, terrain, size: light ? 2048 : 4096 });
   const state = { buildings: true, overlay: !us, clouds: true };
   sky.onChange(s => {
@@ -213,6 +217,7 @@ async function boot() {
     traffic.setLighting(s.night, s.sunDir);
     if (airport) airport.setLighting(s.night, s.ground);
     if (airport && airport.roads) for (const m of airport.roads.children) m.material.color.copy(s.ground);
+    if (city) city.setLighting(s.night);
   });
 
   // Buildings and airfield detail arrive after the first frame; the first request for an airport can take a minute.
@@ -229,26 +234,47 @@ async function boot() {
   $('tiles-status').textContent = osmNote;
   // Streets and highways around the airfield, drawn from map data. Optional: without them the
   // aerial photograph is all there is, as before.
-  async function loadRoads() {
+  async function loadRoads(pause) {
     let data = null;
     try { data = await early.roads; } catch { return; }
-    if (!data || !data.roads || !airport) return;
-    airport.roads = buildRoads(data, terrain);
+    if (!data || !data.roads) return;
+    airport.roads = await buildRoads(data, terrain, pause);
     for (const m of airport.roads.children) m.material.color.copy(sky.ground);
     airport.group.add(airport.roads);
     airport.lights.add(buildStreetLamps(data, terrain));
     airport.setLighting(sky.night, sky.ground);
   }
-  // Woods, parks and street trees. Optional, and last: nothing waits for them.
-  async function loadTrees() {
-    let data = null;
-    try { data = await backend.trees(icao); } catch { return; }
-    if (!data || !data.t || !airport) return;
-    airport.trees = buildTrees(data, terrain, light ? 0.4 : 1);
-    airport.trees.visible = state.buildings;
-    airport.group.add(airport.trees);
-    treesAt = performance.now();
-    shadows.refresh();
+  // Roads further out, in squares of their own so that those out of view are not drawn.
+  async function loadFarRoads() {
+    const data = await backend.farRoads(icao), S = 5200, cells = new Map();
+    for (const r of (data && data.roads) || []) {
+      const [x, z] = r.p[r.p.length >> 1], k = `${Math.floor(x / S)},${Math.floor(z / S)}`;
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(r);
+    }
+    for (const [k, roads] of cells) {
+      const [i, j] = k.split(',').map(Number);
+      loader.add([(i + 0.5) * S, (j + 0.5) * S], async pause => {
+        await terrain.demArea(i * S, j * S, (i + 1) * S, (j + 1) * S, 1);
+        const g = await buildRoads({ roads }, terrain, pause);
+        if (!airport.roads) { airport.roads = new THREE.Group(); airport.group.add(airport.roads); }
+        for (const m of g.children.slice()) { m.material.color.copy(sky.ground); airport.roads.add(m); }
+        airport.lights.add(buildStreetLamps({ roads }, terrain));
+        airport.setLighting(sky.night, sky.ground);
+      });
+    }
+  }
+  // Every other building and tree within 12 km, square by square from the view outward. A slow line
+  // gets the squares next to the airport and fewer trees; a phone, with less memory, stops at 7.5 km.
+  async function loadCity() {
+    const index = await backend.city(icao);
+    if (!index || !index.tiles) return;
+    city = new City({ index, terrain, fetchTile: t => backend.citySquare(icao, t.i, t.j), share: light ? 0.4 : 1, radius: light ? 4500 : handheld ? 7500 : Infinity });
+    city.setLighting(sky.night);
+    city.group.visible = state.buildings;
+    airport.group.add(city.group);
+    for (const t of city.tiles) loader.add([t.x, t.z], async pause => { await city.load(t, pause); shadows.refresh(); });
+    if (!light) loader.add([20000, 20000], pause => shadows.lay(9100, pause));      // last: the ground further out takes shadows too
   }
   async function loadOsm(attempt) {
     let osm;
@@ -269,7 +295,9 @@ async function boot() {
     airport.setLighting(sky.night, sky.ground);
     scene.add(airport.group);
     demReady.then(() => shadows.refresh());
-    loadRoads().then(loadTrees);
+    loader.add(null, loadRoads);
+    loader.add(null, loadCity);
+    if (!light) loader.add(null, loadFarRoads);
     rig.setTower(airport.tower);
     traffic.stands = (osm.stands || []).concat(osm.gates || []);
     traffic.gates = osm.gates || [];
@@ -332,7 +360,7 @@ async function boot() {
     if (name === 'labels') traffic.opts.labels = on ? 'near' : 'off';
     else if (name === 'trails') traffic.opts.trails = on;
     else if (name === 'enlarge') traffic.opts.enlarge = on;
-    else if (name === 'buildings') { state.buildings = on; if (airport) { airport.buildings.visible = on; airport.towerMesh.visible = on && rig.mode !== 'tower'; if (airport.trees) airport.trees.visible = on; shadows.refresh(); } }
+    else if (name === 'buildings') { state.buildings = on; if (airport) { airport.buildings.visible = on; airport.towerMesh.visible = on && rig.mode !== 'tower'; if (city) city.group.visible = on; shadows.refresh(); } }
     else if (name === 'overlay') { state.overlay = on; if (airport) airport.overlay.visible = on; }
     else if (name === 'clouds') { state.clouds = on; sky.cloudsOn = on; sky.clouds.visible = on; }
     else if (name === 'audio') audio.show(on);
@@ -471,6 +499,8 @@ async function boot() {
   const cX = new THREE.Vector3(), cY = new THREE.Vector3(), cZ = new THREE.Vector3();
   const dial = $('compass-dial');
   let shownBearing = 999;
+  const cV0 = new THREE.Vector3();
+  let detailAt = 0;
   $('compass').addEventListener('click', () => rig.faceNorth(POLE));
   // Name tags sit above the canvas; scrolling over one must still zoom the view.
   $('labels').addEventListener('wheel', e => { e.preventDefault(); canvas.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
@@ -497,10 +527,7 @@ async function boot() {
       o.visible = globe && toPin.copy(o.position).sub(globeCentre).dot(toCam) > EARTH_R * EARTH_R * 1.002;
     }
     if (airport) { airport.group.visible = out < 450000; airport.lights.visible = out < 140000; if (airport.roads) airport.roads.visible = out < 45000; }
-    if (airport && airport.trees) {
-      airport.trees.visible = state.buildings && out < 25000;
-      if (!treesThin && now - treesAt > 8000 && (traffic.frameMs || 0) > 45) { treesThin = true; airport.trees.userData.thin(0.35); shadows.refresh(); }
-    }
+    if (city) city.update(now, camera, terrain.reach, traffic.frameMs, loader.left > 0);
     sky.update(dt, camera);
     shadows.update(now, camera, (traffic.frameMs || 0) > 45);
     // Compass: where north lies on the screen, here or over any other part of the globe.
@@ -509,6 +536,7 @@ async function boot() {
     cEast.crossVectors(cNorth, cUp);
     camera.matrixWorld.extractBasis(cX, cY, cZ);
     cV.copy(cZ).negate().add(cY);                       // forward, or screen-up when looking straight down
+    cV0.copy(cZ).multiplyScalar(-Math.min(4000, Math.max(camera.position.y - meta.elev, 0) / Math.max(cZ.y, 0.05)));    // the ground looked at, from here
     const bearing = Math.atan2(cV.dot(cEast), cV.dot(cNorth)) / DEG;
     if (Math.abs(bearing - shownBearing) > 0.2) { shownBearing = bearing; dial.setAttribute('transform', `rotate(${(-bearing).toFixed(1)})`); }
     renderer.render(scene, camera);
@@ -523,18 +551,31 @@ async function boot() {
     }
     labelRenderer.render(scene, camera);
     frames++;
+    // The next piece of scenery starts when nothing nearer to the eye is still on its way: first
+    // the airfield's photograph, then the aircraft models and the photographs in view, for which it
+    // waits a few seconds at most.
+    if (loader.left) {
+      const quiet = now - loader.lastEnd > 4000 || (terrain.pending < 3 && airframesLeft() === 0);
+      loader.tick(now, camera.position.x + cV0.x, camera.position.z + cV0.z, airport && quiet && (!terrain.fieldLoading || now > hifiHoldUntil));
+    } else if (city && !light) {
+      // All in: spend what the machine has left on sharper photographs further out.
+      const ms = traffic.frameMs || 0;
+      if (ms > 42) terrain.detail = 1;
+      else if (ms < 24 && terrain.pending === 0 && now - detailAt > 3000 && terrain.detail < 1.7) { terrain.detail += 0.175; detailAt = now; }
+    }
     if (now - slow > 500) {
       slow = now;
       renderClock();
       renderFeed(traffic);
       if (listDirty) { listDirty = false; renderList(traffic); }
       renderDetail(traffic, rig);
-      $('tiles-status').textContent = osmNote || (terrain.pending > 0 ? `Loading imagery (${terrain.pending})` : '');
+      const left = loader.left && loader.total > 3 ? `Loading the city (${loader.done} of ${loader.total})` : '';
+      $('tiles-status').textContent = osmNote || left || (terrain.pending > 0 ? `Loading imagery (${terrain.pending})` : '');
     }
   }
   requestAnimationFrame(frame);
 
-  window.tarmac = { scene, camera, renderer, terrain, traffic, rig, sky, meta, get airport() { return airport; }, get approach() { return approachUi; }, get frames() { return frames; } };
+  window.tarmac = { scene, camera, renderer, terrain, traffic, rig, sky, meta, get airport() { return airport; }, get approach() { return approachUi; }, loader, shadows, get city() { return city; }, get frames() { return frames; } };
 }
 
 boot().catch(err => { console.error(err); fail(`Something went wrong while starting: ${err.message}`); });

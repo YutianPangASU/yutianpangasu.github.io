@@ -9,6 +9,7 @@ const KIND_COLOR = {
 // Codes the facade shader switches on; a roof is the same code plus 100.
 const KIND_CODE = { other: 0, house: 1, large: 2, terminal: 3, hangar: 4, tower: 5, bridge: 6 };
 const BRIDGE_FLOOR = 3.7, BRIDGE_TOP = 6.5;
+export const SINK = 3;            // how far walls go into the ground, for slopes
 
 function rand(i) {            // cheap repeatable noise in [0, 1)
   const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
@@ -30,7 +31,7 @@ function rgbOf(hex) { tmpColor.set(hex); return [tmpColor.r, tmpColor.g, tmpColo
 // Collects triangles for one merged mesh. Besides position, normal and colour, every vertex carries
 // what the facade shader needs to draw windows: distance along the wall, height above the base,
 // the building's height and its kind.
-class Shell {
+export class Shell {
   constructor() { this.pos = []; this.nor = []; this.col = []; this.fac = []; this.seed = []; }
 
   tri(a, b, c, n, rgb, fa, fb, fc, seed) {
@@ -80,11 +81,19 @@ class Shell {
     if (y0 > base + 0.5) this.cap(ring, y0, y1 - base, code, roof, seed, true);
   }
 
-  mesh(material) {
+  // compact: colours and normals in bytes, for the many buildings of the city.
+  mesh(material, compact = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nor), 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.col), 3));
+    if (compact) {
+      const n = this.pos.length / 3, nor = new Int8Array(n * 4), col = new Uint8Array(n * 4);
+      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { nor[i * 4 + k] = Math.round(this.nor[i * 3 + k] * 127); col[i * 4 + k] = Math.min(255, Math.round(this.col[i * 3 + k] * 255)); }
+      g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nor, 4), 3, 0, true));
+      g.setAttribute('color', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(col, 4), 3, 0, true));
+    } else {
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nor), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.col), 3));
+    }
     g.setAttribute('facade', new THREE.BufferAttribute(new Float32Array(this.fac), 4));
     g.setAttribute('seed', new THREE.BufferAttribute(new Float32Array(this.seed), 1));
     const m = new THREE.Mesh(g, material);
@@ -96,15 +105,35 @@ class Shell {
 // Lambert shading plus windows drawn in the shader: glass bands on terminals, rows of windows on
 // taller buildings, ribbed hangar walls, panelled roofs, and windows that light up at night.
 // Patterns fade to their average tone with distance so they never shimmer.
-function facadeMaterial() {
+// `copies`: for the city's small buildings, copies of one box or house (city.js), where the shader
+// works out from the size of each copy what the vertices of a merged mesh carry.
+const COPY_HEAD = `attribute vec2 part;
+attribute vec4 wallC;
+attribute vec4 roofC;
+varying vec4 vFacade;
+varying float vSeed;`;
+const COPY_BODY = `{
+  vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+  float code = floor(wallC.a * 255.0 + 0.5), up = position.y * size.y - SINK, tall = part.y * size.y - SINK;
+  vec2 at = (instanceMatrix * vec4(position, 1.0)).xz;
+  vSeed = fract(sin(dot(fract(instanceMatrix[3].xz * 0.0137), vec2(12.9898, 78.233))) * 4375.85);
+  if (part.x < 0.5) vFacade = vec4((position.x + 0.5) * size.x, up, tall, code);
+  else if (part.x < 1.5) vFacade = vec4((position.z + 0.5) * size.z, up, tall, code);
+  else if (part.x < 2.5) vFacade = vec4(at, tall, code + 100.0);
+  else if (part.x < 3.5) vFacade = vec4(at.x + at.y, up, 0.0, code + 200.0);
+  else vFacade = vec4(0.0, 8.0, 0.0, 0.0);
+  vColor.rgb = part.x > 1.5 && part.x < 3.5 ? roofC.rgb : wallC.rgb;
+}`;
+
+export function facadeMaterial(copies = false) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.userData.night = { value: 0 };
-  mat.customProgramCacheKey = () => 'tarmac-facade-3';
+  mat.customProgramCacheKey = () => `tarmac-facade-4${copies ? '-copies' : ''}`;
   mat.onBeforeCompile = shader => {
     shader.uniforms.uNight = mat.userData.night;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 facade;\nattribute float seed;\nvarying vec4 vFacade;\nvarying float vSeed;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;\nvSeed = seed;');
+      .replace('#include <common>', `#include <common>\n${copies ? COPY_HEAD.replace('attribute', `const float SINK = ${SINK.toFixed(1)};\nattribute`) : 'attribute vec4 facade;\nattribute float seed;\nvarying vec4 vFacade;\nvarying float vSeed;'}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${copies ? COPY_BODY : 'vFacade = facade;\nvSeed = seed;'}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform float uNight;
@@ -164,63 +193,66 @@ function airfieldCells(osm) {
   return p => cells.has(Math.floor(p[0] / S) * 4096 + Math.floor(p[1] / S));
 }
 
+// Adds one building to the shell; bi varies its colours. onField tells whether a point is on the airfield.
+export function addBuilding(sh, b, bi, terrain, onField) {
+  let ring = b.p;
+  if (ring.length < 3 || b.o) return;          // an outline whose parts are drawn instead
+  if (signedArea(ring) < 0) ring = ring.slice().reverse();
+  let lo = Infinity, hi = -Infinity;
+  for (const p of ring) {
+    const h = terrain.heightAt(p[0], p[1]);
+    if (h < lo) lo = h;
+    if (h > hi) hi = h;
+  }
+  const bridge = b.k === 'bridge';
+  const code = KIND_CODE[b.k] ?? 0;
+  const base = bridge ? lo : hi;                // facades are measured from the uphill ground line
+  const top = bridge ? lo + BRIDGE_TOP : hi + b.h;
+  const bottom = bridge ? lo + BRIDGE_FLOOR : b.mh ? lo + b.mh : lo - SINK;
+  const height = top - base;
+  const j = 0.92 + rand(bi) * 0.14;
+  const area = Math.abs(signedArea(ring)), away = !!onField && !onField(ring[0]);
+  // Outside the airfield most small buildings are houses, whether or not the map says so.
+  const small = away && (b.k === 'house' || (b.k === 'other' && area < 380 && rand(bi * 5 + 2) < 0.9));
+  const own = away && (b.k === 'house' || b.k === 'other' || b.k === 'large') ? colours(small ? 'house' : 'block', rand(bi * 13 + 4), rand(bi * 17 + 6)) : null;
+  const c0 = b.c ? rgbOf(b.c) : own ? own.wall : KIND_COLOR[b.k] || KIND_COLOR.other;
+  const wall = [c0[0] * j, c0[1] * j, c0[2] * j];
+  const roof = b.rc ? rgbOf(b.rc) : own ? own.roof : b.k === 'terminal' ? [0.70, 0.71, 0.72] : [wall[0] * 0.80, wall[1] * 0.80, wall[2] * 0.82];
+  const seed = rand(bi * 3 + 1);
+  let u = 0;
+  const pitch = bridge ? null : pitchOf(b, ring, area, small, rand(bi * 19 + 3), rand(bi * 23 + 8));
+  if (pitch) {
+    const eave = top - pitch.rise, face = small ? KIND_CODE.house : code;
+    for (let i = 0; i < ring.length; i++) u += sh.wall(ring[i], ring[(i + 1) % ring.length], bottom, eave, base, u, eave - base, face, wall, seed);
+    drawPitched(sh, pitch, ring, eave, face, wall, roof, seed, base);
+    return;
+  }
+  for (let i = 0; i < ring.length; i++) u += sh.wall(ring[i], ring[(i + 1) % ring.length], bottom, top, base, u, height, code, wall, seed);
+  const faces = sh.cap(ring, top, height, code, roof, seed, false);
+  if (bridge || b.mh) sh.cap(ring, bottom, height, code, roof, seed, true);
+  if (bridge) {
+    // A mapped outline has no legs; stand it on a pillar under its middle.
+    let cx = 0, cz = 0;
+    for (const p of ring) { cx += p[0]; cz += p[1]; }
+    cx /= ring.length; cz /= ring.length;
+    sh.box(cx, cz, 1, 0, 0.5, 0.5, lo - 1, bottom, lo, 4, [0.5, 0.52, 0.55], [0.5, 0.52, 0.55], seed);
+  }
+  // Plant on big flat roofs: a scatter of boxes breaks up the slab.
+  if ((b.k === 'terminal' || b.k === 'large') && b.h >= 6) {
+    faces.forEach((f, fi) => {
+      const a = ring[f[0]], q = ring[f[1]], c = ring[f[2]];
+      const area = Math.abs((q[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (q[1] - a[1])) / 2;
+      if (area < 260 || rand(bi * 7 + fi) > 0.5) return;
+      const r1 = rand(bi + fi * 5), ang = r1 * Math.PI;
+      sh.box((a[0] + q[0] + c[0]) / 3, (a[1] + q[1] + c[1]) / 3, Math.cos(ang), Math.sin(ang), 2 + r1 * 3, 1.5 + r1,
+        top, top + 1.6 + r1 * 1.4, top, 4, [0.62, 0.63, 0.65], [0.55, 0.56, 0.58], seed);
+    });
+  }
+}
+
 function buildBuildings(list, terrain, bridges, terminals, onField) {
   const sh = new Shell();
-  list.forEach((b, bi) => {
-    let ring = b.p;
-    if (ring.length < 3 || b.o) return;          // an outline whose parts are drawn instead
-    if (signedArea(ring) < 0) ring = ring.slice().reverse();
-    let lo = Infinity, hi = -Infinity;
-    for (const p of ring) {
-      const h = terrain.heightAt(p[0], p[1]);
-      if (h < lo) lo = h;
-      if (h > hi) hi = h;
-    }
-    const bridge = b.k === 'bridge';
-    const code = KIND_CODE[b.k] ?? 0;
-    const base = bridge ? lo : hi;                // facades are measured from the uphill ground line
-    const top = bridge ? lo + BRIDGE_TOP : hi + b.h;
-    const bottom = bridge ? lo + BRIDGE_FLOOR : b.mh ? lo + b.mh : lo - 3;
-    const height = top - base;
-    const j = 0.92 + rand(bi) * 0.14;
-    const area = Math.abs(signedArea(ring)), away = !!onField && !onField(ring[0]);
-    // Outside the airfield most small buildings are houses, whether or not the map says so.
-    const small = away && (b.k === 'house' || (b.k === 'other' && area < 380 && rand(bi * 5 + 2) < 0.9));
-    const own = away && (b.k === 'house' || b.k === 'other' || b.k === 'large') ? colours(small ? 'house' : 'block', rand(bi * 13 + 4), rand(bi * 17 + 6)) : null;
-    const c0 = b.c ? rgbOf(b.c) : own ? own.wall : KIND_COLOR[b.k] || KIND_COLOR.other;
-    const wall = [c0[0] * j, c0[1] * j, c0[2] * j];
-    const roof = b.rc ? rgbOf(b.rc) : own ? own.roof : b.k === 'terminal' ? [0.70, 0.71, 0.72] : [wall[0] * 0.80, wall[1] * 0.80, wall[2] * 0.82];
-    const seed = rand(bi * 3 + 1);
-    let u = 0;
-    const pitch = bridge ? null : pitchOf(b, ring, area, small, rand(bi * 19 + 3), rand(bi * 23 + 8));
-    if (pitch) {
-      const eave = top - pitch.rise, face = small ? KIND_CODE.house : code;
-      for (let i = 0; i < ring.length; i++) u += sh.wall(ring[i], ring[(i + 1) % ring.length], bottom, eave, base, u, eave - base, face, wall, seed);
-      drawPitched(sh, pitch, ring, eave, face, wall, roof, seed, base);
-      return;
-    }
-    for (let i = 0; i < ring.length; i++) u += sh.wall(ring[i], ring[(i + 1) % ring.length], bottom, top, base, u, height, code, wall, seed);
-    const faces = sh.cap(ring, top, height, code, roof, seed, false);
-    if (bridge || b.mh) sh.cap(ring, bottom, height, code, roof, seed, true);
-    if (bridge) {
-      // A mapped outline has no legs; stand it on a pillar under its middle.
-      let cx = 0, cz = 0;
-      for (const p of ring) { cx += p[0]; cz += p[1]; }
-      cx /= ring.length; cz /= ring.length;
-      sh.box(cx, cz, 1, 0, 0.5, 0.5, lo - 1, bottom, lo, 4, [0.5, 0.52, 0.55], [0.5, 0.52, 0.55], seed);
-    }
-    // Plant on big flat roofs: a scatter of boxes breaks up the slab.
-    if ((b.k === 'terminal' || b.k === 'large') && b.h >= 6) {
-      faces.forEach((f, fi) => {
-        const a = ring[f[0]], q = ring[f[1]], c = ring[f[2]];
-        const area = Math.abs((q[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (q[1] - a[1])) / 2;
-        if (area < 260 || rand(bi * 7 + fi) > 0.5) return;
-        const r1 = rand(bi + fi * 5), ang = r1 * Math.PI;
-        sh.box((a[0] + q[0] + c[0]) / 3, (a[1] + q[1] + c[1]) / 3, Math.cos(ang), Math.sin(ang), 2 + r1 * 3, 1.5 + r1,
-          top, top + 1.6 + r1 * 1.4, top, 4, [0.62, 0.63, 0.65], [0.55, 0.56, 0.58], seed);
-      });
-    }
-  });
+  list.forEach((b, bi) => addBuilding(sh, b, bi, terrain, onField));
 
   // Jet bridges mapped as lines: a glazed tunnel on legs from the terminal to the aircraft door.
   for (const [bi, br] of (bridges || []).entries()) {
@@ -604,6 +636,18 @@ function pointCloud(pos, col, size) {
   return p;
 }
 
+// Lights of a town: they shrink and dim with distance, so a far suburb glimmers instead of blazing.
+export function townLights(pos, col, size) {
+  const lights = pointCloud(pos, col, size);
+  lights.material.customProgramCacheKey = () => 'tarmac-town-lights';
+  lights.material.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('gl_PointSize = size;', `float nearness = clamp(1700.0 / -mvPosition.z, 0.0, 1.0);
+gl_PointSize = size * max(sqrt(nearness), 0.42);
+vColor *= max(nearness, 0.16);`);
+  };
+  return lights;
+}
+
 function buildLights(osm, terrain) {
   const pos = [], col = [], cpos = [], ccol = [];
   const put = (x, z, r, g, b, lift = 0.6) => {
@@ -650,7 +694,7 @@ function buildLights(osm, terrain) {
   }
   // Warm lights on buildings give the surrounding city a glow.
   osm.buildings.forEach((b, i) => {
-    const n = b.k === 'terminal' ? 12 : (b.k === 'large' || b.k === 'hangar') ? 3 : 1;
+    const n = b.k === 'terminal' ? 12 : (b.k === 'large' || b.k === 'hangar') ? 3 : rand(i * 5 + 1) < 0.4 ? 1 : 0;
     for (let k = 0; k < n; k++) {
       const p = b.p[Math.floor(rand(i * 7 + k) * b.p.length)];
       const h = terrain.heightAt(p[0], p[1]) + Math.min(b.h, 6 + rand(i + k) * b.h);
@@ -661,7 +705,7 @@ function buildLights(osm, terrain) {
   });
   const group = new THREE.Group();
   group.name = 'lights';
-  group.add(pointCloud(pos, col, 3.2), pointCloud(cpos, ccol, 2.2));
+  group.add(pointCloud(pos, col, 3.2), townLights(cpos, ccol, 2.2));
   return group;
 }
 
@@ -678,7 +722,7 @@ export function buildStreetLamps(data, terrain) {
       col.push(w, 0.72 * w, 0.42 * w);
     });
   }
-  return pointCloud(pos, col, 2.6);
+  return townLights(pos, col, 2.6);
 }
 
 export function buildAirport(osm, terrain, faa) {

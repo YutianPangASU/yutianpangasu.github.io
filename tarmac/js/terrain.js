@@ -39,6 +39,7 @@ export class Terrain {
     this.reach = Infinity;        // metres beyond which haze hides the ground (set by the page)
     this.inflightFirst = 0;       // tiles on the way to a sharp airfield: being fetched,
     this.queuedFirst = 1;         // and still waiting (unknown until the first frame: assume some)
+    this.detail = 1;              // above 1: finer photographs further out (raised by the page once all else is in)
     this.frame = 0;
     this.pending = 0;
     this.indexCache = new Map();
@@ -235,6 +236,14 @@ void main() {
     await Promise.all(jobs);
   }
 
+  // The same for one rectangle, one file after another; lower: levels coarser than the finest.
+  async demArea(x0, z0, x1, z1, lower = 0) {
+    const p = this.proj, z = this.demMaxZ - lower;
+    for (let y = Math.floor(tileY(p.lat(z0), z)), y1 = Math.floor(tileY(p.lat(z1), z)); y <= y1; y++) {
+      for (let x = Math.floor(tileX(p.lon(x0), z)), x2 = Math.floor(tileX(p.lon(x1), z)); x <= x2; x++) await this.loadDem(z, x, y);
+    }
+  }
+
   // ---------------------------------------------------------- tiles
 
   indexFor(n) {
@@ -394,7 +403,7 @@ void main() {
   wantSplit(node) {
     const d = this.dist(node);
     // Ground the haze hides gets no finer picture. (Seen as a globe there is no haze to speak of.)
-    if (d < node.size * SPLIT_K && (d < this.reach || this.globeK > 0.5)) {
+    if (d < node.size * SPLIT_K * this.detail && (d < this.reach || this.globeK > 0.5)) {
       if (d < node.size * 0.8) return true;
       if (this.globeK > 0.5) this.sphere.center.copy(node.g); else this.sphere.center.set(node.cx, node.elev, node.cz);
       this.sphere.radius = node.size * 0.75 + 300;

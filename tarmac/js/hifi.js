@@ -341,11 +341,12 @@ function parse(buf) {
   return { head, parts };
 }
 
-// Airframes are most of a megabyte each. On a slow line the page lets only a few download at
-// once, so the first ones arrive soon instead of all of them crawling in together.
+// Airframes are most of a megabyte each. The page lets only one or two download at once, so the
+// first ones arrive soon instead of all of them crawling in together.
 let airframeLoads = 0, airframeLoadsMax = Infinity;
 const airframeQueue = [];
 export function setAirframeLoads(n) { airframeLoadsMax = n; }
+export const airframesLeft = () => airframeLoads + airframeQueue.length;
 
 function pumpAirframes() {
   while (airframeLoads < airframeLoadsMax && airframeQueue.length) {

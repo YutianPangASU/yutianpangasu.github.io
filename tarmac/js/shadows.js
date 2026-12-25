@@ -26,11 +26,19 @@ export class SunShadows {
   // The scenery changed: lay the sheet (once the ground heights are in) and draw the map again.
   refresh() {
     this.stamp++;
-    if (this.sheet) return;
-    const n = Math.round(2 * SHEET_R / CELL), w = n + 1, pos = new Float32Array(w * w * 3), idx = new Uint32Array(n * n * 6), nor = new Float32Array(w * w * 3);
-    for (let j = 0, k = 0; j < w; j++) for (let i = 0; i < w; i++, k += 3) {
-      const x = -SHEET_R + i * CELL, z = -SHEET_R + j * CELL;
-      pos[k] = x; pos[k + 1] = this.terrain.heightAt(x, z) + 0.15; pos[k + 2] = z; nor[k + 1] = 1;
+    if (!this.sheet) this.lay(SHEET_R, () => null);
+  }
+
+  // Lay the sheet out to R metres from the airport, in place of a smaller one. pause: see loader.js.
+  async lay(R, pause) {
+    const n = Math.round(2 * R / CELL), w = n + 1, pos = new Float32Array(w * w * 3), idx = new Uint32Array(n * n * 6), nor = new Float32Array(w * w * 3);
+    for (let j = 0, k = 0; j < w; j++) {
+      const rest = pause();
+      if (rest) await rest;
+      for (let i = 0; i < w; i++, k += 3) {
+        const x = -R + i * CELL, z = -R + j * CELL;
+        pos[k] = x; pos[k + 1] = this.terrain.heightAt(x, z) + 0.15; pos[k + 2] = z; nor[k + 1] = 1;
+      }
     }
     for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const a = j * w + i, b = a + w;
@@ -41,6 +49,7 @@ export class SunShadows {
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     const m = new THREE.ShadowMaterial({ color: 0x05070c, opacity: 0, transparent: false, blending: THREE.CustomBlending, depthTest: false, depthWrite: false });
+    if (this.sheet) { this.scene.remove(this.sheet); this.sheet.geometry.dispose(); this.sheet.material.dispose(); }
     this.sheet = new THREE.Mesh(g, m);
     this.sheet.name = 'shadows';
     this.sheet.receiveShadow = true;
