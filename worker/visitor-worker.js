@@ -4,10 +4,11 @@
  * Endpoints:
  *   GET  /hit     — called by the homepage on each page load; records the visit
  *                   (time, geolocation from Cloudflare, IP, network owner) into
- *                   D1. Skips bots and repeat hits from the same IP within 30
- *                   minutes. The network owner (Cloudflare's asOrganization)
- *                   explains most "unknown location" rows: VPNs, Apple Private
- *                   Relay, mobile carriers, and cloud hosts.
+ *                   D1. Skips bots, browsers signed in to /admin, and repeat
+ *                   hits from the same IP within 30 minutes. The network
+ *                   owner (Cloudflare's asOrganization) explains most "unknown
+ *                   location" rows: VPNs, Apple Private Relay, mobile carriers,
+ *                   and cloud hosts.
  *   GET  /visits  — public JSON of recent visits (time, country, region, city,
  *                   lat/lon). NO IP addresses — this feeds the public map.
  *   GET  /china   — owner-only breakdown of visits carrying a Chinese signal
@@ -139,6 +140,17 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+
+// The page sends /hit with cookies so the owner can be recognised, and browsers
+// refuse a "*" answer to such a request: the site has to be named.
+const SITE_ORIGIN = /^https:\/\/(www\.)?yutianpang\.com$/;
+
+function siteCors(request) {
+  const origin = request.headers.get("Origin") || "";
+  return SITE_ORIGIN.test(origin)
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Credentials": "true", "Vary": "Origin" }
+    : {};
+}
 
 const BOT_RE = /bot|crawl|spider|slurp|preview|curl|wget|python|httpx|monitor|pingdom|lighthouse|headless/i;
 
@@ -994,8 +1006,12 @@ export default {
     await ensureSchema(env.DB);
 
     if (url.pathname === "/hit") {
+      const reply = data => json(data, siteCors(request));
       const ua = request.headers.get("User-Agent") || "";
-      if (BOT_RE.test(ua)) return json({ ok: true, skipped: "bot" });
+      if (BOT_RE.test(ua)) return reply({ ok: true, skipped: "bot" });
+      // A browser that has signed in to /admin carries the admin cookie, on any
+      // network, so the owner's own visits stay out of the log.
+      if (isAdmin(env, adminKeys(request, url))) return reply({ ok: true, skipped: "owner" });
 
       const ip = request.headers.get("CF-Connecting-IP") || "";
       const cf = request.cf || {};
@@ -1012,7 +1028,7 @@ export default {
         .prepare("SELECT ts FROM visits WHERE ip = ? ORDER BY id DESC LIMIT 1")
         .bind(ip).first();
       if (last && Date.now() - Date.parse(last.ts) < 30 * 60 * 1000) {
-        return json({ ok: true, skipped: "recent" });
+        return reply({ ok: true, skipped: "recent" });
       }
 
       await env.DB
@@ -1033,12 +1049,14 @@ export default {
           cf.colo || null,                  // edge that served it; mainland traffic lands in LAX, SJC, HKG or NRT
           via
         ).run();
-      return json({ ok: true });
+      return reply({ ok: true });
     }
 
     if (url.pathname === "/visits") {
+      // No LIMIT: the map reports the number of rows it receives as the visit
+      // count, so a cap here freezes the public counter at the cap.
       const { results } = await env.DB
-        .prepare("SELECT ts, country, region, city, lat, lon FROM visits ORDER BY ts DESC, id DESC LIMIT 2000")
+        .prepare("SELECT ts, country, region, city, lat, lon FROM visits ORDER BY ts DESC, id DESC")
         .all();
       return json({ visits: results }, { "Cache-Control": "public, max-age=120" });
     }
@@ -1073,7 +1091,7 @@ export default {
       const keys = adminKeys(request, url);
       if (!isAdmin(env, keys)) return loginPage("China visibility", "/china");
       const { results } = await env.DB
-        .prepare("SELECT ts, country, region, city, org, asn, lang, tz, colo, via FROM visits ORDER BY ts DESC, id DESC LIMIT 5000")
+        .prepare("SELECT ts, country, region, city, org, asn, lang, tz, colo, via FROM visits ORDER BY ts DESC, id DESC")
         .all();
       return new Response(chinaPage(results), { headers: adminHeaders(env, keys) });
     }
@@ -1092,6 +1110,9 @@ export default {
       const { results } = await env.DB
         .prepare("SELECT ts, ip, country, region, city, org, asn, ua FROM visits ORDER BY ts DESC, id DESC LIMIT 5000")
         .all();
+      // The table stops at 5000 rows to keep the page light; the heading counts
+      // every visit, so it keeps rising past that.
+      const { n: total } = await env.DB.prepare("SELECT COUNT(*) AS n FROM visits").first();
       const rows = results.map(r =>
         `<tr><td>${esc(r.ts)}</td><td>${esc(r.ip)}</td><td>${esc(r.country)}</td>` +
         `<td>${esc(r.region)}</td><td>${esc(r.city)}</td>` +
@@ -1101,7 +1122,7 @@ export default {
 <style>body{font:13px/1.5 monospace;margin:2rem;color:#182430}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}
 th{background:#edf3f7}</style>
-<h2>Visitor log — ${results.length} entries · <a href="https://yutianpang.com">yutianpang.com</a> · <a href="/china">China</a> · <a href="/inbox">Inbox</a></h2>
+<h2>Visitor log — ${total} entries${total > results.length ? ` (newest ${results.length} shown)` : ""} · <a href="https://yutianpang.com">yutianpang.com</a> · <a href="/china">China</a> · <a href="/inbox">Inbox</a></h2>
 ${ownerCard(env)}<table><tr><th>Time (UTC)</th><th>IP</th><th>Country</th><th>Region</th><th>City</th><th>Network</th><th>User agent</th></tr>${rows}</table>`;
       return new Response(html, { headers: adminHeaders(env, keys) });
     }

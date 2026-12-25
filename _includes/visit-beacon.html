@@ -30,7 +30,8 @@ flags whichever visits needed it, which is what /china reports.
       function beacon(base, suffix) {
         var ctl = window.AbortController ? new AbortController() : null;
         var timer = setTimeout(function () { if (ctl) ctl.abort(); }, VISIT_BEACON_TIMEOUT_MS);
-        var opts = { keepalive: true };
+        /* Cookies go along so the worker can skip a browser signed in to /admin. */
+        var opts = { keepalive: true, credentials: 'include' };
         if (ctl) opts.signal = ctl.signal;
         return fetch(base + q + suffix, opts).then(
           function () { clearTimeout(timer); return true; },
